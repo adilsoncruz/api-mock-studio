@@ -1,0 +1,8 @@
+{
+  "name": "MockFlow",
+  "description": "A centralized mock server and multi-language client library suite for streamlined service virtualization and integration testing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

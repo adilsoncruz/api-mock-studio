@@ -1,0 +1,57 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* API Mock Studio — Carbon & Signal Design Tokens */
+    --color-signal: #FF7A00;
+    --color-amber: #FF9F3D;
+    --color-carbon: #0B0E13;
+    --color-graphite: #151B23;
+    --color-elevated: #1C2530;
+    --color-slate: #2A3440;
+    --color-ash: #94A0AE;
+    --color-cloud: #E8EDF2;
+
+    /* Semantic Status Tokens */
+    --color-success: #22C55E;
+    --color-warning: #EAB308;
+    --color-error: #EF4444;
+    --color-info: #3B82F6;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-carbon);
+    color: var(--color-cloud);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0B0E13;
+}
+::-webkit-scrollbar-thumb {
+  background: #2A3440;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3B4756;
+}
