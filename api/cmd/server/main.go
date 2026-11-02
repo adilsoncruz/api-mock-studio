@@ -35,6 +35,10 @@ func NewServer() *Server {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 
+	// Healthcheck Endpoint for Docker / K8s / ECS probes
+	mux.HandleFunc("GET /healthz", s.handleHealth)
+	mux.HandleFunc("GET /health", s.handleHealth)
+
 	// Scenarios CRUD & Publish
 	mux.HandleFunc("GET /scenarios", s.handleListScenarios)
 	mux.HandleFunc("POST /scenarios", s.handleCreateScenario)
@@ -52,6 +56,13 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /mock/resolve", s.handleResolve)
 
 	return mux
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "ok",
+		"service": "scenario-mock-platform-api",
+	})
 }
 
 func (s *Server) handleListScenarios(w http.ResponseWriter, r *http.Request) {

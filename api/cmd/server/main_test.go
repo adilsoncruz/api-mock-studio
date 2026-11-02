@@ -15,6 +15,13 @@ func TestServer_EndToEndScenarioAndMockResolution(t *testing.T) {
 	ts := httptest.NewServer(srv.routes())
 	defer ts.Close()
 
+	// 0. Healthcheck Probe (/healthz)
+	healthResp, err := http.Get(ts.URL + "/healthz")
+	if err != nil || healthResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 OK on GET /healthz, got status=%v err=%v", healthResp.StatusCode, err)
+	}
+	healthResp.Body.Close()
+
 	// 1. Create a Scenario
 	scenarioPayload := map[string]any{
 		"id":          "scn_e2e_checkout",
