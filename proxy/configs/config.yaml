@@ -10,7 +10,7 @@ proxy:
   listeners:
     ingress:
       enabled: true
-      address: ":8080"
+      address: ":8090"
       upstream: "http://localhost:8081"
 
     egress:
