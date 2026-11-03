@@ -1,0 +1,58 @@
+package cache
+
+import (
+	"sync/atomic"
+	"time"
+)
+
+type MockResponse struct {
+	Status  int               `json:"status"`
+	Headers map[string]string `json:"headers"`
+	Body    string            `json:"body"`
+	DelayMs int               `json:"delayMs"`
+}
+
+type MockDefinition struct {
+	ID         string       `json:"id"`
+	ScenarioID string       `json:"scenarioId"`
+	ProjectID  string       `json:"projectId"`
+	Method     string       `json:"method"`
+	Endpoint   string       `json:"endpoint"`
+	Status     string       `json:"status"`
+	Priority   int          `json:"priority"`
+	Response   MockResponse `json:"response"`
+	ExpiresAt  *time.Time   `json:"expiresAt,omitempty"`
+}
+
+type Snapshot struct {
+	Version   int64
+	Timestamp time.Time
+	Mocks     []MockDefinition
+}
+
+type LocalCache struct {
+	ptr atomic.Pointer[Snapshot]
+}
+
+func NewLocalCache() *LocalCache {
+	c := &LocalCache{}
+	c.ptr.Store(&Snapshot{
+		Version:   0,
+		Timestamp: time.Now(),
+		Mocks:     make([]MockDefinition, 0),
+	})
+	return c
+}
+
+func (c *LocalCache) GetSnapshot() *Snapshot {
+	return c.ptr.Load()
+}
+
+func (c *LocalCache) Update(mocks []MockDefinition, version int64) {
+	snap := &Snapshot{
+		Version:   version,
+		Timestamp: time.Now(),
+		Mocks:     mocks,
+	}
+	c.ptr.Store(snap)
+}
