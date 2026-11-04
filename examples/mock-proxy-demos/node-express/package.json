@@ -1,0 +1,13 @@
+{
+  "name": "node-express-proxy-demo",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Node.js Express demo consuming external APIs via Mock Proxy (Zero SDK)",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "undici": "^6.19.8"
+  }
+}
