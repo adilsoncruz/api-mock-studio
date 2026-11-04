@@ -339,7 +339,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
       : projects[0]?.id || 'prj_ecommerce'
   );
   const [statusFilter, setStatusFilter] = useState<
-    'ALL' | 'Ativa' | 'Em Onboarding' | 'Inativa'
+    'ALL' | 'Ativa' | 'Aguardando Tráfego' | 'Em Onboarding' | 'Inativa'
   >('ALL');
   const [selectedApiId, setSelectedApiId] = useState<string | null>(
     initialSelectedApiId || null
@@ -373,6 +373,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
   const [baseUrl, setBaseUrl] = useState('https://api.servico.int');
   const [description, setDescription] = useState('');
   const [defaultTimeoutMs, setDefaultTimeoutMs] = useState(30000);
+  const [modalStatus, setModalStatus] = useState<StudioApi['status']>('Ativa');
 
   // 4 Onboarding Dependency Artifacts in Modal (No manual status fields)
   const [accessGroupProvider, setAccessGroupProvider] =
@@ -407,6 +408,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
 
     setReleaseVersion('');
     setReleaseDeployUrl('');
+    setModalStatus('Ativa');
 
     setShowModal(true);
   };
@@ -419,6 +421,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
     setBaseUrl(api.baseUrl);
     setDescription(api.description);
     setDefaultTimeoutMs(api.defaultTimeoutMs);
+    setModalStatus(api.status || 'Ativa');
 
     setAccessGroupProvider(ob.accessGroupProvider || defaultProvider);
     setAccessGroupRequestUrl(ob.accessGroupRequestUrl || '');
@@ -459,7 +462,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
         baseUrl,
         description,
         defaultTimeoutMs,
-        status: modalMetrics.effectiveStatus,
+        status: modalStatus,
         onboarding: modalOnboardingPreview,
       },
       editingApi?.id
@@ -534,7 +537,10 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
           item.name.toLowerCase().includes(search.toLowerCase()) ||
           item.baseUrl.toLowerCase().includes(search.toLowerCase());
         const matchesStatus =
-          statusFilter === 'ALL' || item.status === statusFilter;
+          statusFilter === 'ALL' ||
+          item.status === statusFilter ||
+          (statusFilter === 'Aguardando Tráfego' &&
+            (item.status === 'Em Onboarding' || item.status === 'Pendente'));
         return matchesProject && matchesSearch && matchesStatus;
       });
   }, [
@@ -672,7 +678,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                   e.target.value as
                     | 'ALL'
                     | 'Ativa'
-                    | 'Em Onboarding'
+                    | 'Aguardando Tráfego'
                     | 'Inativa'
                 )
               }
@@ -680,9 +686,9 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
               className="appearance-none pl-3.5 pr-8 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-[13px] text-[#C4CDD8] outline-none cursor-pointer"
             >
               <option value="ALL">Status: Todos</option>
-              <option value="Ativa">Status: Ativa (4/4 Pronta)</option>
-              <option value="Em Onboarding">
-                Status: Em Onboarding (Dependências Pendentes)
+              <option value="Ativa">Status: Ativa (Tráfego Conectado)</option>
+              <option value="Aguardando Tráfego">
+                Status: Aguardando Tráfego
               </option>
               <option value="Inativa">Status: Inativa</option>
             </select>
@@ -1467,6 +1473,41 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                     className="w-full px-3 py-2 rounded-[8px] bg-[#121822] border border-[#242E3D] focus:border-[#FF7A00] text-xs text-white outline-none"
                   />
                 </div>
+
+                <div className="pt-2 border-t border-[#1E2736] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="modalApiStatusCheckbox"
+                      checked={modalStatus === 'Ativa'}
+                      onChange={(e) =>
+                        setModalStatus(e.target.checked ? 'Ativa' : 'Inativa')
+                      }
+                      className="w-4 h-4 rounded text-[#FF7A00] accent-[#FF7A00] bg-[#121822] border-[#242E3D] cursor-pointer"
+                    />
+                    <label
+                      htmlFor="modalApiStatusCheckbox"
+                      className="text-xs text-[#E8EDF2] font-medium cursor-pointer select-none"
+                    >
+                      API Habilitada / Ativa (interceptar tráfego no Mock Proxy)
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-[#9BA6B5]">Status:</span>
+                    <select
+                      value={modalStatus}
+                      onChange={(e) =>
+                        setModalStatus(e.target.value as StudioApi['status'])
+                      }
+                      className="px-2.5 py-1 rounded-[6px] bg-[#121822] border border-[#242E3D] text-xs text-white outline-none cursor-pointer"
+                    >
+                      <option value="Ativa">Ativa</option>
+                      <option value="Aguardando Tráfego">Aguardando Tráfego</option>
+                      <option value="Inativa">Inativa</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
               {/* ETAPA 2: Solicitação ao Access Group da API de Mock (Status Somente Leitura) */}
@@ -1694,10 +1735,10 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                 </div>
               </div>
 
-              {/* Resulting API Status Banner (Read-Only, Computed by Mock API) */}
+              {/* Resulting API Status Banner */}
               <div
                 className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
-                  modalMetrics.allCompleted
+                  modalStatus === 'Ativa'
                     ? 'bg-[#0E291C] border-[#22C55E]/50'
                     : 'bg-[#26190C] border-[#FF7A00]/50'
                 }`}
@@ -1706,21 +1747,20 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                   <div className="text-xs font-bold text-white flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#FF7A00] shrink-0" />
                     <span>
-                      Status Calculado pela API de Mock:{' '}
+                      Status da API:{' '}
                       <span
                         className={
-                          modalMetrics.allCompleted
+                          modalStatus === 'Ativa'
                             ? 'text-[#4ADE80]'
                             : 'text-[#FFB366]'
                         }
                       >
-                        {modalMetrics.effectiveStatus} (
-                        {modalMetrics.completedSteps}/4 etapas verificadas)
+                        {modalStatus}
                       </span>
                     </span>
                   </div>
                   <p className="text-[11px] text-[#D0D7E2]">
-                    O status não é editável manualmente. A API de Mock verifica cada etapa informada acima e ativa a API automaticamente quando as 4 dependências estiverem concluídas.
+                    APIs com status Ativo são interceptadas pelo Mock Proxy via porta :8085 ou Ingress :8090.
                   </p>
                 </div>
               </div>

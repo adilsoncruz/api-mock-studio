@@ -99,6 +99,10 @@ export const EntityStatusBadge: React.FC<{
       wrap: 'bg-[#33220E] text-[#FFB366] border-[#FF7A00]/55',
       dot: 'bg-[#FF7A00]',
     },
+    'Aguardando Tráfego': {
+      wrap: 'bg-[#2A1B0E] text-[#FFB366] border-[#FF7A00]/40',
+      dot: 'bg-[#FF7A00]',
+    },
     Pausado: {
       wrap: 'bg-[#1E2530] text-[#94A0AE] border-[#333F4F]',
       dot: 'bg-[#94A0AE]',
