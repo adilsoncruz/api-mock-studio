@@ -11,7 +11,7 @@ import (
 )
 
 func TestServer_EndToEndScenarioAndMockResolution(t *testing.T) {
-	srv := NewServer()
+	srv := NewServer(nil, "")
 	ts := httptest.NewServer(srv.routes())
 	defer ts.Close()
 
