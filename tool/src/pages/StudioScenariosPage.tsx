@@ -15,6 +15,7 @@ import {
   FileText,
   Filter,
   Folder,
+  GitBranch,
   Globe,
   History,
   Home,
@@ -22,15 +23,19 @@ import {
   Layers,
   Link2,
   MoreHorizontal,
+  Network,
   Play,
   Plus,
   RefreshCw,
   Search,
+  Server,
   Settings,
   Share2,
+  ShieldCheck,
   Sliders,
   Target,
   Trash2,
+  Workflow,
   X,
   XCircle,
 } from 'lucide-react';
@@ -124,6 +129,7 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
 
   // Scenario Detail Tabs State
   const [activeTab, setActiveTab] = useState<ScenarioDetailTab>('overview');
+  const [integrationsViewMode, setIntegrationsViewMode] = useState<'diagram' | 'cards'>('diagram');
   const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -1214,18 +1220,47 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
       )}
 
       {/* ===================================================================== */}
-      {/* TAB 3: INTEGRAÇÕES */}
+      {/* TAB 3: INTEGRAÇÕES (DIAGRAMA & CARDS) */}
       {/* ===================================================================== */}
       {activeTab === 'integrations' && (
-        <div className="rounded-xl bg-[#0D1219] border border-[#1E2736] p-5 space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="rounded-xl bg-[#0D1219] border border-[#1E2736] p-5 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#1E2736]">
             <div>
-              <h2 className="text-base font-bold text-white">
-                Integrações do Cenário ({effectiveIntegrations.length})
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <Workflow className="w-5 h-5 text-[#FF7A00]" />
+                <span>Integrações do Cenário ({effectiveIntegrations.length})</span>
               </h2>
               <p className="text-xs text-[#94A0AE] mt-0.5">
-                Rotas e serviços de destino interceptados e avaliados durante este cenário.
+                Topologia e fluxo das integrações interceptadas durante este cenário.
               </p>
+            </div>
+
+            {/* View Switcher: Diagram vs Cards */}
+            <div className="flex items-center gap-1 p-1 bg-[#121822] rounded-lg border border-[#242F40]">
+              <button
+                type="button"
+                onClick={() => setIntegrationsViewMode('diagram')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  integrationsViewMode === 'diagram'
+                    ? 'bg-[#FF7A00] text-[#0B0E13]'
+                    : 'text-[#94A0AE] hover:text-white'
+                }`}
+              >
+                <Workflow className="w-3.5 h-3.5" />
+                <span>Diagrama de Fluxo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIntegrationsViewMode('cards')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  integrationsViewMode === 'cards'
+                    ? 'bg-[#FF7A00] text-[#0B0E13]'
+                    : 'text-[#94A0AE] hover:text-white'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Lista em Cards</span>
+              </button>
             </div>
           </div>
 
@@ -1234,7 +1269,162 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
               <Globe className="w-10 h-10 text-[#FF7A00]/40 mx-auto" />
               <p>Nenhuma integração configurada para este cenário.</p>
             </div>
+          ) : integrationsViewMode === 'diagram' ? (
+            /* ================================================================= */
+            /* DIAGRAMA INTERATIVO DE FLUXO MULTI-HOP */
+            /* ================================================================= */
+            <div className="space-y-4">
+              {/* Diagram Legend */}
+              <div className="flex flex-wrap items-center gap-4 px-4 py-2.5 rounded-lg bg-[#111722] border border-[#1E2736] text-[11px]">
+                <span className="font-semibold text-white text-xs">Legenda do Fluxo:</span>
+                <div className="flex items-center gap-1.5 text-[#4ADE80]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E]" />
+                  <span>Mock Interceptado (Short-Circuit)</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[#60A5FA]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6]" />
+                  <span>Chamada Real (Passthrough)</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[#FBBF24]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
+                  <span>Repasse de Cenário (Downstream Multi-Hop)</span>
+                </div>
+              </div>
+
+              {/* Architecture Canvas */}
+              <div className="p-6 rounded-xl bg-[#090D14] border border-[#1C2534] overflow-x-auto min-w-[750px]">
+                <div className="flex items-center justify-between gap-6 relative">
+                  {/* Step 1: Client Node */}
+                  <div className="w-48 shrink-0 p-3.5 rounded-xl bg-[#111722] border border-[#242F40] shadow-md space-y-2 text-center">
+                    <div className="w-8 h-8 rounded-lg bg-[#FF7A00]/15 text-[#FF7A00] flex items-center justify-center mx-auto">
+                      <Globe className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-white">Cliente / Test Runner</div>
+                      <div className="text-[10px] text-[#94A0AE]">Inbound HTTP Request</div>
+                    </div>
+                    <div className="px-2 py-1 rounded bg-[#0A0E15] border border-[#1E2736] text-[10px] font-mono text-[#FF9F3D] truncate">
+                      X-Scenario-Id: {currentScenario.id}
+                    </div>
+                  </div>
+
+                  {/* Flow Arrow to Inbound App */}
+                  <div className="flex flex-col items-center shrink-0">
+                    <ArrowRight className="w-5 h-5 text-[#FF7A00]" />
+                    <span className="text-[10px] font-mono text-[#94A0AE]">ingress</span>
+                  </div>
+
+                  {/* Step 2: Main Inbound Service */}
+                  <div className="w-52 shrink-0 p-3.5 rounded-xl bg-[#141B28] border-2 border-[#FF7A00]/60 shadow-lg space-y-2 text-center">
+                    <div className="w-8 h-8 rounded-lg bg-[#FF7A00] text-[#0B0E13] flex items-center justify-center mx-auto">
+                      <Server className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-bold text-white">App em Teste</div>
+                      <div className="text-[10px] text-[#94A0AE]">Orquestrador Inbound</div>
+                    </div>
+                    <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-[#22C55E]/15 text-[#4ADE80] border border-[#22C55E]/30">
+                      Mock Proxy Ativo (:8085)
+                    </span>
+                  </div>
+
+                  {/* Flow Arrow to Outbound Integrations */}
+                  <div className="flex flex-col items-center shrink-0">
+                    <ArrowRight className="w-5 h-5 text-[#FF7A00]" />
+                    <span className="text-[10px] font-mono text-[#94A0AE]">egress</span>
+                  </div>
+
+                  {/* Step 3: Outbound Integrations (Parallel Branches) */}
+                  <div className="flex-1 space-y-3">
+                    {effectiveIntegrations.map((integ, index) => {
+                      const isMock = integ.mode === 'MOCKED';
+                      const isPropagated = integ.propagateScenarioId;
+
+                      return (
+                        <div
+                          key={integ.id}
+                          className={`p-3.5 rounded-xl border transition-all ${
+                            isMock
+                              ? 'bg-[#081810] border-[#22C55E]/50 shadow-[0_0_15px_rgba(34,197,94,0.1)]'
+                              : isPropagated
+                              ? 'bg-[#1C1608] border-[#F59E0B]/50'
+                              : 'bg-[#0C1524] border-[#3B82F6]/50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold bg-white/10 text-white font-mono">
+                                0{index + 1}
+                              </span>
+                              <span className="text-xs font-bold text-white truncate max-w-[200px]">
+                                {integ.name}
+                              </span>
+                            </div>
+
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                isMock
+                                  ? 'bg-[#22C55E]/20 text-[#4ADE80]'
+                                  : isPropagated
+                                  ? 'bg-[#F59E0B]/20 text-[#FBBF24]'
+                                  : 'bg-[#3B82F6]/20 text-[#60A5FA]'
+                              }`}
+                            >
+                              {isMock
+                                ? 'MOCK INTERCEPTADO'
+                                : isPropagated
+                                ? 'REPASSA CENÁRIO (MULTI-HOP)'
+                                : 'CHAMADA REAL'}
+                            </span>
+                          </div>
+
+                          <div className="mt-2 flex items-center justify-between gap-3 text-xs font-mono">
+                            <div className="flex items-center gap-1.5 truncate">
+                              <HttpMethodBadge method={integ.method} />
+                              <span className="text-[#E8EDF2] truncate">{integ.endpoint}</span>
+                            </div>
+
+                            <div className="flex items-center gap-2 text-[11px] shrink-0">
+                              {integ.directMockId && (
+                                <span className="text-[#FF850A] font-bold">
+                                  ID: {integ.directMockId}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenMatchInspectorWithContext(
+                                    currentScenario.id,
+                                    integ.targetApiId || integ.id
+                                  )
+                                }
+                                className="text-[#94A0AE] hover:text-white underline cursor-pointer"
+                              >
+                                Match Inspector
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Multi-Hop Downstream Indicator */}
+                          {isPropagated && (
+                            <div className="mt-2.5 pt-2 border-t border-[#F59E0B]/30 flex items-center gap-2 text-[11px] text-[#FBBF24]">
+                              <GitBranch className="w-3.5 h-3.5" />
+                              <span>
+                                Propaga <strong>X-Scenario-Id</strong> para sub-chamadas downstream
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
           ) : (
+            /* ================================================================= */
+            /* LISTA EM CARDS */
+            /* ================================================================= */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {effectiveIntegrations.map((integ) => (
                 <div
