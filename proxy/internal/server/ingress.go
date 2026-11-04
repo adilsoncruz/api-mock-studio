@@ -3,11 +3,13 @@ package server
 import (
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/org/scenario-mock-platform/proxy/internal/context"
 	"github.com/org/scenario-mock-platform/proxy/internal/forwarding"
 	"github.com/org/scenario-mock-platform/proxy/internal/matcher"
 	"github.com/org/scenario-mock-platform/proxy/internal/normalize"
+	"github.com/org/scenario-mock-platform/proxy/internal/recorder"
 	"github.com/org/scenario-mock-platform/proxy/internal/response"
 )
 
@@ -16,6 +18,7 @@ type IngressServer struct {
 	forwarder *forwarding.IngressForwarder
 	resolver  *context.Resolver
 	engine    *matcher.Engine
+	recorder  *recorder.TrafficRecorder
 }
 
 func NewIngressServer(
@@ -23,6 +26,7 @@ func NewIngressServer(
 	upstream string,
 	resolver *context.Resolver,
 	engine *matcher.Engine,
+	recorder *recorder.TrafficRecorder,
 ) (*IngressServer, error) {
 	forwarder, err := forwarding.NewIngressForwarder(upstream)
 	if err != nil {
@@ -34,6 +38,7 @@ func NewIngressServer(
 		forwarder: forwarder,
 		resolver:  resolver,
 		engine:    engine,
+		recorder:  recorder,
 	}, nil
 }
 
@@ -45,6 +50,7 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	start := time.Now()
 	pReq, err := normalize.Normalize(r, normalize.DirectionIngress, 1048576)
 	if err != nil {
 		http.Error(w, "Bad Request: "+err.Error(), http.StatusBadRequest)
@@ -61,6 +67,21 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if match != nil && match.Matched {
 		log.Printf("[Ingress] Mock resolved: %s (status %d)", match.MockID, match.Response.StatusCode)
 		response.WriteMockResponse(r.Context(), w, match.Response)
+
+		if s.recorder != nil {
+			s.recorder.Record(recorder.TelemetryEvent{
+				ScenarioID:        pReq.ScenarioID,
+				ExecutionMode:     "MOCKED",
+				Method:            pReq.Method,
+				Endpoint:          pReq.Path,
+				HttpStatus:        match.Response.StatusCode,
+				DurationMs:        time.Since(start).Milliseconds(),
+				SelectedMockId:    match.MockID,
+				RequestBody:       string(pReq.Body),
+				ResponseBody:      string(match.Response.Body),
+				DiagnosticSummary: "Mock de entrada resolvido pelo Mock Proxy (Ingress).",
+			})
+		}
 		return
 	}
 

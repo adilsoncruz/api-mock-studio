@@ -1,11 +1,11 @@
 import express from 'express';
-import { setGlobalDispatcher, ProxyAgent } from 'undici';
+import { fetch, ProxyAgent } from 'undici';
 
-// Enable global HTTP_PROXY support for all standard fetch() calls in Node
+// Enable global HTTP_PROXY support for fetch() calls in Node
 const proxyUrl = process.env.HTTP_PROXY || process.env.http_proxy;
-if (proxyUrl) {
-  console.log(`[Node Consumer] Configuring global ProxyAgent -> ${proxyUrl}`);
-  setGlobalDispatcher(new ProxyAgent(proxyUrl));
+const proxyAgent = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
+if (proxyAgent) {
+  console.log(`[Node Consumer] Configuring ProxyAgent -> ${proxyUrl}`);
 }
 
 const app = express();
@@ -18,7 +18,7 @@ app.post('/checkout', async (req, res) => {
   console.log(`[Node Consumer] Handling /checkout (X-Scenario-Id: ${scenarioId})`);
 
   try {
-    const paymentResp = await fetch(PAYMENT_SERVICE_URL, {
+    const fetchOptions = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -29,7 +29,12 @@ app.post('/checkout', async (req, res) => {
         amount: 89.90,
         currency: 'BRL',
       }),
-    });
+    };
+    if (proxyAgent) {
+      fetchOptions.dispatcher = proxyAgent;
+    }
+
+    const paymentResp = await fetch(PAYMENT_SERVICE_URL, fetchOptions);
 
     const paymentData = await paymentResp.json().catch(() => ({}));
 
@@ -39,6 +44,7 @@ app.post('/checkout', async (req, res) => {
       paymentDetails: paymentData,
     });
   } catch (err) {
+    console.error('[Node Consumer] Error:', err);
     res.status(502).json({ error: 'Payment call failed', details: err.message });
   }
 });

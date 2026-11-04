@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 )
 
@@ -14,6 +15,21 @@ func main() {
 	if paymentURL == "" {
 		paymentURL = "http://payment-service:8082/v1/payments/authorize"
 	}
+
+	proxyURLStr := os.Getenv("HTTP_PROXY")
+	if proxyURLStr == "" {
+		proxyURLStr = os.Getenv("http_proxy")
+	}
+
+	transport := http.DefaultTransport
+	if proxyURLStr != "" {
+		if pURL, err := url.Parse(proxyURLStr); err == nil {
+			transport = &http.Transport{
+				Proxy: http.ProxyURL(pURL),
+			}
+		}
+	}
+	client := &http.Client{Transport: transport}
 
 	http.HandleFunc("/checkout", func(w http.ResponseWriter, r *http.Request) {
 		scenarioID := r.Header.Get("X-Scenario-Id")
@@ -37,8 +53,8 @@ func main() {
 			outReq.Header.Set("X-Scenario-Id", scenarioID)
 		}
 
-		// 2. Execute call: http.DefaultClient uses HTTP_PROXY environment variable automatically!
-		resp, err := http.DefaultClient.Do(outReq)
+		// 2. Execute call: routed through Mock Proxy
+		resp, err := client.Do(outReq)
 		if err != nil {
 			http.Error(w, "Payment call failed: "+err.Error(), http.StatusBadGateway)
 			return

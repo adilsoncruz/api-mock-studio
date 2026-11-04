@@ -1,6 +1,7 @@
 package forwarding
 
 import (
+	"bytes"
 	"io"
 	"net"
 	"net/http"
@@ -30,7 +31,7 @@ func NewEgressForwarder() *EgressForwarder {
 }
 
 // ForwardHTTP forwards regular HTTP requests (GET, POST, etc.) to target host.
-func (f *EgressForwarder) ForwardHTTP(w http.ResponseWriter, r *http.Request) {
+func (f *EgressForwarder) ForwardHTTP(w http.ResponseWriter, r *http.Request) (int, string, error) {
 	outReq := r.Clone(r.Context())
 
 	// If URL is relative, construct absolute URL from Host
@@ -47,7 +48,7 @@ func (f *EgressForwarder) ForwardHTTP(w http.ResponseWriter, r *http.Request) {
 	resp, err := f.transport.RoundTrip(outReq)
 	if err != nil {
 		http.Error(w, "Bad Gateway: "+err.Error(), http.StatusBadGateway)
-		return
+		return http.StatusBadGateway, "", err
 	}
 	defer resp.Body.Close()
 
@@ -58,7 +59,12 @@ func (f *EgressForwarder) ForwardHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+
+	var buf bytes.Buffer
+	tee := io.TeeReader(resp.Body, &buf)
+	_, _ = io.Copy(w, tee)
+
+	return resp.StatusCode, buf.String(), nil
 }
 
 // HandleConnect handles HTTP CONNECT tunneling for HTTPS passthrough.
