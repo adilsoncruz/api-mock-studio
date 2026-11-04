@@ -1923,35 +1923,6 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                           );
                         });
                       })()}
-
-                      {/* Expand / Collapse Button if multiple steps exist */}
-                      {hasMoreSteps && (
-                        <div className="pt-2 pb-1 flex justify-center border-t border-[#1A2332]/60">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              toggleExpandScenarioTrace(session.traceId);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#18202E] hover:bg-[#202B3D] border border-[#2A374D] text-xs font-semibold text-[#FF850A] hover:text-white transition-all cursor-pointer shadow-sm"
-                          >
-                            {isExpanded ? (
-                              <>
-                                <ChevronUp className="w-3.5 h-3.5" />
-                                <span>Recolher etapas</span>
-                              </>
-                            ) : (
-                              <>
-                                <ChevronDown className="w-3.5 h-3.5" />
-                                <span>
-                                  Ver fluxo completo (+{session.steps.length - 1}{' '}
-                                  {session.steps.length - 1 === 1 ? 'etapa' : 'etapas'})
-                                </span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      )}
                     </div>
                   </div>
                 );
