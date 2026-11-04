@@ -66,6 +66,9 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[Egress] Match error: %v", err)
 	}
 
+	parentEp := r.Header.Get("X-Parent-Endpoint")
+	originApi := r.Header.Get("X-Origin-Api")
+
 	if match != nil && match.Matched {
 		log.Printf("[Egress] Mock resolved: %s (scenario: %s, trace: %s, method: %s, path: %s)",
 			match.MockID, pReq.ScenarioID, pReq.TraceID, pReq.Method, pReq.Path)
@@ -83,6 +86,8 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				HttpStatus:        match.Response.StatusCode,
 				DurationMs:        time.Since(start).Milliseconds(),
 				SelectedMockId:    match.MockID,
+				ParentEndpoint:    parentEp,
+				OriginApiId:       originApi,
 				RequestBody:       string(pReq.Body),
 				ResponseBody:      string(match.Response.Body),
 				DiagnosticSummary: "Mock interceptado e resolvido pelo Mock Proxy.",
@@ -105,6 +110,8 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Endpoint:          pReq.Path,
 			HttpStatus:        statusCode,
 			DurationMs:        time.Since(start).Milliseconds(),
+			ParentEndpoint:    parentEp,
+			OriginApiId:       originApi,
 			RequestBody:       string(pReq.Body),
 			ResponseBody:      respBody,
 			DiagnosticSummary: "Chamada real encaminhada pelo Mock Proxy com sucesso.",

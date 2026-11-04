@@ -1788,72 +1788,90 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
 
                   {/* Steps Tree */}
                   <div className="p-3 divide-y divide-[#1A2332] space-y-1 text-xs">
-                    {session.steps.map((item, idx) => {
-                      const isMocked =
-                        item.executionMode === 'MOCKED' ||
-                        item.matchingResult === 'MATCHED' ||
-                        Boolean(item.selectedMockId);
-                      const isReal =
-                        item.executionMode === 'REAL_CALL' ||
-                        item.matchingResult === 'REAL_CALL' ||
-                        (!isMocked && item.executionMode !== 'INBOUND_ENTRY');
-                      const isSubRequest =
-                        item.endpoint === '/v1/adquirente/autorizar' ||
-                        item.originApiId === 'api_pagamento' ||
-                        item.integrationId === 'int_adquirente';
+                    {(() => {
+                      let stepCounter = 0;
+                      return session.steps.map((item, idx) => {
+                        const isMocked =
+                          item.executionMode === 'MOCKED' ||
+                          item.matchingResult === 'MATCHED' ||
+                          Boolean(item.selectedMockId);
+                        const isReal =
+                          item.executionMode === 'REAL_CALL' ||
+                          item.matchingResult === 'REAL_CALL' ||
+                          (!isMocked && item.executionMode !== 'INBOUND_ENTRY');
 
-                      return (
-                        <div
-                          key={item.id}
-                          className={`pt-2 pb-2 px-3 rounded-lg flex flex-wrap items-center justify-between gap-2.5 transition-all hover:bg-[#161F2E] ${
-                            isSubRequest ? 'ml-6 border-l-2 border-l-[#FF7A00]/60' : ''
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            {isSubRequest ? (
-                              <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
-                            ) : (
-                              <span className="w-5 h-5 rounded-full bg-[#1F2937] text-[10px] font-bold text-[#9BA6B5] flex items-center justify-center shrink-0">
-                                {idx + 1}
-                              </span>
-                            )}
+                        const prevStep = idx > 0 ? session.steps[idx - 1] : null;
+                        const isPrevMocked = prevStep
+                          ? prevStep.executionMode === 'MOCKED' ||
+                            prevStep.matchingResult === 'MATCHED' ||
+                            Boolean(prevStep.selectedMockId)
+                          : false;
 
-                            <HttpMethodBadge method={item.method} />
-                            <span className="font-mono font-medium text-white text-[12px]">
-                              {item.endpoint}
-                            </span>
+                        const isSubCandidate =
+                          Boolean(item.parentEndpoint) ||
+                          item.endpoint === '/v1/adquirente/autorizar' ||
+                          item.originApiId === 'api_pagamento' ||
+                          item.integrationId === 'int_adquirente';
 
-                            {isMocked ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
-                                <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
-                                MOCKADO {item.selectedMockId ? `(${item.selectedMockId})` : ''}
-                              </span>
-                            ) : isReal ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
-                                <Globe className="w-3 h-3 text-[#60A5FA]" />
-                                API REAL
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
-                                <ArrowRight className="w-3 h-3 text-[#C084FC]" />
-                                ENTRADA
-                              </span>
-                            )}
+                        // A mock can NEVER have a sub-request! Only a real API call can have downstream sub-requests.
+                        const showAsSubRequest = isSubCandidate && !isPrevMocked;
+                        if (!showAsSubRequest) {
+                          stepCounter += 1;
+                        }
 
-                            {isSubRequest && (
-                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
-                                SUB-REQ
+                        return (
+                          <div
+                            key={item.id}
+                            className={`pt-2 pb-2 px-3 rounded-lg flex flex-wrap items-center justify-between gap-2.5 transition-all hover:bg-[#161F2E] ${
+                              showAsSubRequest ? 'ml-6 border-l-2 border-l-[#FF7A00]/60' : ''
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              {showAsSubRequest ? (
+                                <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                              ) : (
+                                <span className="w-5 h-5 rounded-full bg-[#1F2937] text-[10px] font-bold text-[#9BA6B5] flex items-center justify-center shrink-0">
+                                  {stepCounter}
+                                </span>
+                              )}
+
+                              <HttpMethodBadge method={item.method} />
+                              <span className="font-mono font-medium text-white text-[12px]">
+                                {item.endpoint}
                               </span>
-                            )}
+
+                              {isMocked ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
+                                  <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                                  MOCKADO {item.selectedMockId ? `(${item.selectedMockId})` : ''}
+                                </span>
+                              ) : isReal ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                                  <Globe className="w-3 h-3 text-[#60A5FA]" />
+                                  API REAL
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
+                                  <ArrowRight className="w-3 h-3 text-[#C084FC]" />
+                                  ENTRADA
+                                </span>
+                              )}
+
+                              {showAsSubRequest && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
+                                  SUB-REQ
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6B5]">
+                              <span>HTTP {item.httpStatus}</span>
+                              <span className="tabular-nums">{item.durationMs} ms</span>
+                            </div>
                           </div>
-
-                          <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6B5]">
-                            <span>HTTP {item.httpStatus}</span>
-                            <span className="tabular-nums">{item.durationMs} ms</span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               ))}

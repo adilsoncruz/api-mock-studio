@@ -99,6 +99,8 @@ func startPaymentService(proxyClient *http.Client) {
 			downstreamReq.Header.Set("X-Scenario-Id", scenarioID)
 		}
 		downstreamReq.Header.Set("X-Trace-Id", traceID)
+		downstreamReq.Header.Set("X-Parent-Endpoint", "/v1/pagamentos/processar")
+		downstreamReq.Header.Set("X-Origin-Api", "api_pagamento")
 
 		resp, err := proxyClient.Do(downstreamReq)
 		var acquirerResult map[string]interface{}

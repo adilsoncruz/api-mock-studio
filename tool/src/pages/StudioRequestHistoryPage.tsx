@@ -502,84 +502,101 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
                     {/* Step Timeline / Tree */}
                     <div className="p-3 divide-y divide-[#1A222E] space-y-1 text-xs">
-                      {session.steps.map((step, idx) => {
-                        const isStepSelected = activeRecord?.id === step.id;
-                        const isMocked =
-                          step.executionMode === 'MOCKED' ||
-                          step.matchingResult === 'MATCHED' ||
-                          Boolean(step.selectedMockId);
-                        const isReal =
-                          step.executionMode === 'REAL_CALL' ||
-                          step.matchingResult === 'REAL_CALL' ||
-                          (!isMocked && step.executionMode !== 'INBOUND_ENTRY');
-                        const isSubRequest =
-                          step.endpoint === '/v1/adquirente/autorizar' ||
-                          step.originApiId === 'api_pagamento' ||
-                          step.integrationId === 'int_adquirente';
+                      {(() => {
+                        let stepCounter = 0;
+                        return session.steps.map((step, idx) => {
+                          const isStepSelected = activeRecord?.id === step.id;
+                          const isMocked =
+                            step.executionMode === 'MOCKED' ||
+                            step.matchingResult === 'MATCHED' ||
+                            Boolean(step.selectedMockId);
+                          const isReal =
+                            step.executionMode === 'REAL_CALL' ||
+                            step.matchingResult === 'REAL_CALL' ||
+                            (!isMocked && step.executionMode !== 'INBOUND_ENTRY');
 
-                        return (
-                          <div
-                            key={step.id}
-                            onClick={() => {
-                              setSelectedTraceId(session.traceId);
-                              // Click to toggle or open details
-                              setSelectedItemId((prev) => (prev === step.id ? null : step.id));
-                            }}
-                            className={`pt-2 pb-2 px-3 rounded-lg flex flex-wrap items-center justify-between gap-2.5 transition-all cursor-pointer ${
-                              isStepSelected
-                                ? 'bg-gradient-to-r from-[#2D1A0E] via-[#211815] to-[#161B25] border border-[#FF7A00]/40'
-                                : 'hover:bg-[#161F2E]'
-                            } ${isSubRequest ? 'ml-6 border-l-2 border-l-[#FF7A00]/60' : ''}`}
-                          >
-                            <div className="flex flex-wrap items-center gap-2">
-                              {isSubRequest ? (
-                                <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
-                              ) : (
-                                <span className="w-5 h-5 rounded-full bg-[#1F2937] text-[10px] font-bold text-[#9BA6B5] flex items-center justify-center shrink-0">
-                                  {idx + 1}
-                                </span>
-                              )}
+                          const prevStep = idx > 0 ? session.steps[idx - 1] : null;
+                          const isPrevMocked = prevStep
+                            ? prevStep.executionMode === 'MOCKED' ||
+                              prevStep.matchingResult === 'MATCHED' ||
+                              Boolean(prevStep.selectedMockId)
+                            : false;
 
-                              <HttpMethodBadge method={step.method} />
+                          const isSubCandidate =
+                            Boolean(step.parentEndpoint) ||
+                            step.endpoint === '/v1/adquirente/autorizar' ||
+                            step.originApiId === 'api_pagamento' ||
+                            step.integrationId === 'int_adquirente';
 
-                              <span className="font-mono text-white font-medium text-[12px]">
-                                {step.endpoint}
-                              </span>
+                          // A mock can NEVER have a sub-request! Only a real API call can have downstream sub-requests.
+                          const showAsSubRequest = isSubCandidate && !isPrevMocked;
+                          if (!showAsSubRequest) {
+                            stepCounter += 1;
+                          }
 
-                              {isMocked ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
-                                  <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
-                                  MOCKADO {step.selectedMockId ? `(${step.selectedMockId})` : ''}
-                                </span>
-                              ) : isReal ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
-                                  <Globe className="w-3 h-3 text-[#60A5FA]" />
-                                  API REAL
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
-                                  <ArrowRight className="w-3 h-3 text-[#C084FC]" />
-                                  ENTRADA
-                                </span>
-                              )}
+                          return (
+                            <div
+                              key={step.id}
+                              onClick={() => {
+                                setSelectedTraceId(session.traceId);
+                                setSelectedItemId((prev) => (prev === step.id ? null : step.id));
+                              }}
+                              className={`pt-2 pb-2 px-3 rounded-lg flex flex-wrap items-center justify-between gap-2.5 transition-all cursor-pointer ${
+                                isStepSelected
+                                  ? 'bg-gradient-to-r from-[#2D1A0E] via-[#211815] to-[#161B25] border border-[#FF7A00]/40'
+                                  : 'hover:bg-[#161F2E]'
+                              } ${showAsSubRequest ? 'ml-6 border-l-2 border-l-[#FF7A00]/60' : ''}`}
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                {showAsSubRequest ? (
+                                  <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                                ) : (
+                                  <span className="w-5 h-5 rounded-full bg-[#1F2937] text-[10px] font-bold text-[#9BA6B5] flex items-center justify-center shrink-0">
+                                    {stepCounter}
+                                  </span>
+                                )}
 
-                              {isSubRequest && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
-                                  SUB-REQ
+                                <HttpMethodBadge method={step.method} />
+
+                                <span className="font-mono text-white font-medium text-[12px]">
+                                  {step.endpoint}
                                 </span>
-                              )}
+
+                                {isMocked ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
+                                    <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                                    MOCKADO {step.selectedMockId ? `(${step.selectedMockId})` : ''}
+                                  </span>
+                                ) : isReal ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                                    <Globe className="w-3 h-3 text-[#60A5FA]" />
+                                    API REAL
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
+                                    <ArrowRight className="w-3 h-3 text-[#C084FC]" />
+                                    ENTRADA
+                                  </span>
+                                )}
+
+                                {showAsSubRequest && (
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
+                                    SUB-REQ
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6B5]">
+                                <HttpStatusBadge status={step.httpStatus} />
+                                <span className="tabular-nums">{step.durationMs} ms</span>
+                                <span className="text-[10px] text-[#FF850A]">
+                                  {isStepSelected ? 'Fechar' : 'Detalhes →'}
+                                </span>
+                              </div>
                             </div>
-
-                            <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6B5]">
-                              <HttpStatusBadge status={step.httpStatus} />
-                              <span className="tabular-nums">{step.durationMs} ms</span>
-                              <span className="text-[10px] text-[#FF850A]">
-                                {isStepSelected ? 'Fechar' : 'Detalhes →'}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
                 );

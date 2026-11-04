@@ -1,5 +1,86 @@
 import type { StudioRequestHistoryItem, StudioTraceSession } from '../types';
 
+export function orderTraceSteps(items: StudioRequestHistoryItem[]): StudioRequestHistoryItem[] {
+  // Separate top-level orchestrator calls and downstream sub-requests
+  const subRequests: StudioRequestHistoryItem[] = [];
+  const topLevel: StudioRequestHistoryItem[] = [];
+
+  for (const item of items) {
+    const isSub =
+      Boolean(item.parentEndpoint) ||
+      item.endpoint === '/v1/adquirente/autorizar' ||
+      item.originApiId === 'api_pagamento' ||
+      item.integrationId === 'int_adquirente';
+
+    if (isSub) {
+      subRequests.push(item);
+    } else {
+      topLevel.push(item);
+    }
+  }
+
+  // Sort top-level requests chronologically
+  topLevel.sort(
+    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+  );
+
+  const ordered: StudioRequestHistoryItem[] = [];
+  const placedSubs = new Set<string>();
+
+  for (const parent of topLevel) {
+    ordered.push(parent);
+
+    const isMock =
+      parent.executionMode === 'MOCKED' ||
+      parent.matchingResult === 'MATCHED' ||
+      Boolean(parent.selectedMockId);
+
+    // CRITICAL INVARIANT: A MOCKED request CAN NEVER have a sub-request!
+    // Mocks return immediately without running business logic.
+    // Only REAL API calls (such as payment gateway) invoke downstream services.
+    if (!isMock) {
+      const children = subRequests.filter((sub) => {
+        if (placedSubs.has(sub.id)) return false;
+        if (sub.parentEndpoint) {
+          return sub.parentEndpoint === parent.endpoint;
+        }
+        // Downstream mapping: Payment Service calls Acquirer
+        if (
+          parent.endpoint.includes('/pagamentos') ||
+          parent.endpoint.includes('/payments')
+        ) {
+          return (
+            sub.endpoint.includes('/adquirente') ||
+            sub.originApiId === 'api_pagamento' ||
+            sub.integrationId === 'int_adquirente'
+          );
+        }
+        return false;
+      });
+
+      // Sort children chronologically
+      children.sort(
+        (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+      );
+
+      for (const child of children) {
+        ordered.push(child);
+        placedSubs.add(child.id);
+      }
+    }
+  }
+
+  // Any remaining orphan sub-requests (if parent wasn't found in topLevel)
+  for (const sub of subRequests) {
+    if (!placedSubs.has(sub.id)) {
+      ordered.push(sub);
+      placedSubs.add(sub.id);
+    }
+  }
+
+  return ordered;
+}
+
 export function groupIntoTraceSessions(items: StudioRequestHistoryItem[]): StudioTraceSession[] {
   const map = new Map<string, StudioRequestHistoryItem[]>();
 
@@ -15,10 +96,9 @@ export function groupIntoTraceSessions(items: StudioRequestHistoryItem[]): Studi
   const sessions: StudioTraceSession[] = [];
 
   for (const [tid, sessionItems] of map.entries()) {
-    // Sort steps chronologically
-    const sorted = [...sessionItems].sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-    );
+    // Order steps into proper logical hierarchy: top-level calls followed strictly by their own sub-requests.
+    // A mock request CAN NEVER HAVE A SUB-REQUEST.
+    const sorted = orderTraceSteps(sessionItems);
 
     const earliest = sorted[0];
     const latest = sorted[sorted.length - 1];

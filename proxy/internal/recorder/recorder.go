@@ -21,6 +21,8 @@ type TelemetryEvent struct {
 	HttpStatus        int               `json:"httpStatus"`
 	DurationMs        int64             `json:"durationMs"`
 	SelectedMockId    string            `json:"selectedMockId,omitempty"`
+	ParentEndpoint    string            `json:"parentEndpoint,omitempty"`
+	OriginApiId       string            `json:"originApiId,omitempty"`
 	RequestHeaders    map[string]string `json:"requestHeaders,omitempty"`
 	RequestBody       string            `json:"requestBody,omitempty"`
 	ResponseHeaders   map[string]string `json:"responseHeaders,omitempty"`
