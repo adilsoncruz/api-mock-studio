@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Box,
   Calendar,
   Check,
@@ -9,6 +10,7 @@ import {
   ChevronRight,
   Copy,
   FileCode2,
+  Globe,
   History,
   MoreVertical,
   Search,
@@ -279,12 +281,12 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                   <th className="py-3 pl-3.5 pr-2 font-medium whitespace-nowrap">
                     Data e hora ↓
                   </th>
+                  <th className="py-3 px-2 font-medium">Origem</th>
                   <th className="py-3 px-2 font-medium">Método</th>
                   <th className="py-3 px-2 font-medium">Endpoint</th>
                   <th className="py-3 px-2 font-medium">Status</th>
-                  <th className="py-3 px-2 font-medium">Mock</th>
+                  <th className="py-3 px-2 font-medium">Mock Utilizado</th>
                   <th className="py-3 px-2 font-medium">Cenário</th>
-                  <th className="py-3 px-2 font-medium">Integração</th>
                   <th className="py-3 px-2 font-medium text-right">Tempo</th>
                   <th className="py-3 pl-1 pr-3"></th>
                 </tr>
@@ -292,6 +294,15 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
               <tbody className="divide-y divide-[#1A222E] text-[12px]">
                 {filteredHistory.map((item) => {
                   const isSelected = activeRecord?.id === item.id;
+                  const isMocked =
+                    item.executionMode === 'MOCKED' ||
+                    item.matchingResult === 'MATCHED' ||
+                    Boolean(item.selectedMockId);
+                  const isReal =
+                    item.executionMode === 'REAL_CALL' ||
+                    item.matchingResult === 'REAL_CALL' ||
+                    (!isMocked && item.executionMode !== 'INBOUND_ENTRY');
+
                   return (
                     <tr
                       key={item.id}
@@ -302,28 +313,51 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                           : 'hover:bg-[#161D29]'
                       }`}
                     >
-                      <td className="py-3 pl-3.5 pr-2 text-[#D0D7E2] tabular-nums whitespace-nowrap">
-                        {item.formattedTimestamp || '31/10/2026 16:24:31'}
+                      <td className="py-3 pl-3.5 pr-2 text-[#D0D7E2] tabular-nums whitespace-nowrap text-[11px]">
+                        {item.formattedTimestamp || new Date(item.timestamp).toLocaleString('pt-BR')}
+                      </td>
+                      <td className="py-3 px-2">
+                        {isMocked ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
+                            <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                            MOCKADO
+                          </span>
+                        ) : isReal ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                            <Globe className="w-3 h-3 text-[#60A5FA]" />
+                            API REAL
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
+                            <ArrowRight className="w-3 h-3 text-[#C084FC]" />
+                            ENTRADA
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-2">
                         <HttpMethodBadge method={item.method} />
                       </td>
-                      <td className="py-3 px-2 text-white font-medium truncate max-w-[140px]">
+                      <td className="py-3 px-2 text-white font-medium truncate max-w-[150px] font-mono text-[11px]">
                         {item.endpoint}
                       </td>
                       <td className="py-3 px-2">
                         <HttpStatusBadge status={item.httpStatus} />
                       </td>
-                      <td className="py-3 px-2 text-white font-semibold truncate max-w-[135px]">
-                        {item.selectedMockName || 'identidade_aprovada'}
+                      <td className="py-3 px-2 truncate max-w-[150px]">
+                        {isMocked ? (
+                          <span className="font-mono text-[11px] font-bold text-[#FF850A]">
+                            {item.selectedMockId || item.selectedMockName || 'mock_ativo'}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-[#64748B] italic">
+                            — (Sem Mock)
+                          </span>
+                        )}
                       </td>
-                      <td className="py-3 px-2 text-[#C4CDD8] truncate max-w-[135px]">
+                      <td className="py-3 px-2 text-[#C4CDD8] truncate max-w-[130px] font-mono text-[11px]">
                         {item.scenarioId}
                       </td>
-                      <td className="py-3 px-2 text-[#C4CDD8] whitespace-nowrap">
-                        {item.integrationShortLabel || 'E-com → Cliente'}
-                      </td>
-                      <td className="py-3 px-2 text-right text-[#D0D7E2] tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-2 text-right text-[#D0D7E2] tabular-nums whitespace-nowrap text-[11px]">
                         {item.durationMs} ms
                       </td>
                       <td className="py-3 pl-1 pr-3 text-right text-[#8E9BAE]">
@@ -338,7 +372,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
           {/* Table Pagination Footer */}
           <div className="px-4 py-3 border-t border-[#1E2734] flex items-center justify-between text-[12px] text-[#9BA6B5]">
-            <span>Exibindo 1–10 de 12.480 requisições</span>
+            <span>Exibindo {filteredHistory.length} de {history.length} requisições gravadas</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -423,17 +457,44 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
               </button>
             </div>
 
+            {/* Resolution Origin Alert Banner */}
+            {activeRecord.executionMode === 'MOCKED' ||
+            activeRecord.matchingResult === 'MATCHED' ||
+            Boolean(activeRecord.selectedMockId) ? (
+              <div className="p-3 rounded-[8px] bg-[#052E16] border border-[#22C55E]/50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
+                  <span className="text-xs font-bold text-[#4ADE80]">MOCK INTERCEPTADO</span>
+                </div>
+                <span className="font-mono text-[11px] font-bold text-white bg-[#143D28] px-2 py-0.5 rounded border border-[#22C55E]/30">
+                  {activeRecord.selectedMockId || 'Mock Ativo'}
+                </span>
+              </div>
+            ) : (
+              <div className="p-3 rounded-[8px] bg-[#172554] border border-[#3B82F6]/50 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#60A5FA]" />
+                  <span className="text-xs font-bold text-[#93C5FD]">CHAMADA REAL (PASSTHROUGH)</span>
+                </div>
+                <span className="text-[11px] text-[#94A3B8]">
+                  Encaminhado à API real
+                </span>
+              </div>
+            )}
+
             {/* Metadata Box (2 columns) */}
             <div className="p-3.5 rounded-[10px] bg-[#151B26] border border-[#222C3B] space-y-2 text-[12px]">
               <div className="grid grid-cols-2 gap-2">
                 <div className="truncate">
                   <span className="text-[#9BA6B5]">Projeto: </span>
-                  <span className="font-semibold text-white">E-commerce</span>
+                  <span className="font-semibold text-white">
+                    {projects.find((p) => p.id === activeRecord.projectId)?.name || activeRecord.projectId || 'Padrão'}
+                  </span>
                 </div>
                 <div className="truncate">
                   <span className="text-[#9BA6B5]">Data e hora: </span>
                   <span className="font-semibold text-white tabular-nums">
-                    {activeRecord.formattedTimestamp || '31/10/2026 16:24:31'}
+                    {activeRecord.formattedTimestamp || new Date(activeRecord.timestamp).toLocaleString('pt-BR')}
                   </span>
                 </div>
               </div>
