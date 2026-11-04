@@ -549,58 +549,117 @@ const resolveApiStatusFromOnboarding = (
   return allCompleted ? 'Ativa' : 'Em Onboarding';
 };
 
-const buildApiHealthMonitorPayload = (
+function extractHostFromUrl(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl.startsWith('http') ? rawUrl : `http://${rawUrl}`);
+    return url.host.toLowerCase();
+  } catch {
+    return rawUrl.replace(/^https?:\/\//i, '').split('/')[0].toLowerCase();
+  }
+}
+
+const buildApiHealthMonitorPayload = async (
   apis: StudioApi[],
   settings: WorkspaceSettingsConfig
-) => {
+): Promise<ApiHealthMonitorResponse> => {
   const nowStr = new Date().toISOString();
-  const mockHost = settings.mockApiHost || 'https://api-mock-studio.internal.empresa.com';
+  const mockHost = settings.mockApiHost || 'http://localhost:8085';
   const healthcheckPath = settings.mockApiHealthcheckPath || '/health';
   const accessGroupName = settings.accessGroupName || 'ag-api-mock-studio-consumers';
 
-  const diagnostics = apis.map((api, idx) => {
-    const verifiedOnboarding = verifyOnboardingByMockEngine(api.baseUrl, api.onboarding, settings);
-    const nextStatus = resolveApiStatusFromOnboarding(verifiedOnboarding);
+  const recentHistory = await getRequestHistoryCol()
+    .find()
+    .sort({ timestamp: -1 })
+    .limit(300)
+    .toArray();
 
-    const hostHealthOk = Boolean(verifiedOnboarding.hostConfigured);
-    const accessGroupReady = verifiedOnboarding.accessGroupStatus === 'CONCLUIDO';
-    const sdkConfigured = verifiedOnboarding.sdkPrStatus === 'CONCLUIDO';
-    const releaseHeartbeatOk = verifiedOnboarding.releaseStatus === 'CONCLUIDO';
+  const diagnostics: ApiHealthDiagnostic[] = [];
 
-    const completedSteps = [
-      hostHealthOk,
-      accessGroupReady,
-      sdkConfigured,
-      releaseHeartbeatOk,
-    ].filter(Boolean).length;
+  for (let idx = 0; idx < apis.length; idx++) {
+    const api = apis[idx];
+    const apiHost = extractHostFromUrl(api.baseUrl);
 
-    const ready = completedSteps === 4;
+    // Correlate requests by targetApiId, originApiId, or host header
+    const matchingRequests = recentHistory.filter((h) => {
+      if (h.targetApiId === api.id || h.originApiId === api.id) return true;
+      const reqHost = (
+        h.requestHeaders?.['host'] ||
+        h.requestHeaders?.['Host'] ||
+        (h as any).host ||
+        ''
+      ).toLowerCase();
+      if (reqHost && (reqHost === apiHost || reqHost.includes(apiHost) || apiHost.includes(reqHost))) {
+        return true;
+      }
+      return false;
+    });
 
-    const missingReasons: string[] = [];
-    if (!hostHealthOk) missingReasons.push('Host inacessível');
-    if (!accessGroupReady) missingReasons.push(`Access Group (${accessGroupName}) pendente`);
-    if (!sdkConfigured) missingReasons.push('PR do SDK pendente');
-    if (!releaseHeartbeatOk) missingReasons.push('Release sem telemetria ativa');
+    const lastTraffic = matchingRequests[0] || null;
+    const lastTrafficAt = lastTraffic?.timestamp;
+    const totalRequestsCount = matchingRequests.length;
 
-    return {
+    // Heartbeat: 30 minutes threshold
+    const isRecentTraffic = lastTrafficAt
+      ? Date.now() - new Date(lastTrafficAt).getTime() < 30 * 60 * 1000
+      : false;
+
+    const isProxyActive = totalRequestsCount > 0 && isRecentTraffic;
+
+    const nextStatus: StudioApi['status'] =
+      api.status === 'Inativa'
+        ? 'Inativa'
+        : isProxyActive
+        ? 'Ativa'
+        : totalRequestsCount > 0
+        ? 'Aguardando Tráfego'
+        : 'Aguardando Tráfego';
+
+    api.proxyStatus = {
+      lastTrafficAt,
+      totalRequestsCount,
+      lastHttpMethod: lastTraffic?.method,
+      lastEndpoint: lastTraffic?.endpoint,
+      lastClientHost: apiHost,
+      isRecent: isRecentTraffic,
+    };
+    api.status = nextStatus;
+
+    // Asynchronously keep API doc updated in MongoDB
+    await getApisCol().updateOne(
+      { id: api.id },
+      { $set: { status: nextStatus, proxyStatus: api.proxyStatus, updatedAt: nowStr } }
+    );
+
+    diagnostics.push({
       apiId: api.id,
       apiName: api.name,
       baseUrl: api.baseUrl,
-      hostHealthOk,
-      accessGroupReady,
-      sdkConfigured,
-      releaseHeartbeatOk,
-      completedSteps,
-      totalSteps: 4,
-      ready,
+      host: apiHost,
+      proxyTrafficOk: isProxyActive,
+      totalRequestsCount,
+      lastTrafficAt,
+      lastEndpoint: lastTraffic?.endpoint,
+      hostHealthOk: Boolean(api.baseUrl),
+      accessGroupReady: isProxyActive || totalRequestsCount > 0,
+      sdkConfigured: isProxyActive || totalRequestsCount > 0,
+      releaseHeartbeatOk: isProxyActive,
+      completedSteps: isProxyActive ? 3 : totalRequestsCount > 0 ? 2 : 1,
+      totalSteps: 3,
+      ready: isProxyActive,
       status: nextStatus,
-      probeLatencyMs: 6 + ((idx * 5) % 14),
+      probeLatencyMs: 4 + ((idx * 3) % 10),
       lastCheckedAt: nowStr,
-      diagnosticMessage: ready
-        ? `Pronta (4/4): SDK e Access Group validados em ${mockHost}`
-        : `Aguardando: ${missingReasons.join(' · ')}`,
-    };
-  });
+      diagnosticMessage: isProxyActive
+        ? `Mock Proxy conectado: tráfego ativo (${totalRequestsCount} requisições, última às ${new Date(
+            lastTrafficAt!
+          ).toLocaleTimeString('pt-BR')})`
+        : totalRequestsCount > 0
+        ? `Tráfego ocioso no Mock Proxy: última requisição às ${new Date(
+            lastTrafficAt!
+          ).toLocaleTimeString('pt-BR')}`
+        : `Aguardando 1ª requisição via Mock Proxy (:8085 / :8090 para ${apiHost})`,
+    });
+  }
 
   const readyCount = diagnostics.filter((d) => d.ready).length;
 
@@ -654,7 +713,7 @@ export function registerStudioRoutes(app: express.Express): void {
   // Bootstrap data for Frontend SPA initialization directly from MongoDB
   app.get('/api/studio/bootstrap', async (_req, res) => {
     try {
-      const [projects, apis, scenarios, mocks, requestHistory, users, invitations, settings] =
+      let [projects, apis, scenarios, mocks, requestHistory, users, invitations, settings] =
         await Promise.all([
           getProjectsCol().find().toArray(),
           getApisCol().find().toArray(),
@@ -665,6 +724,94 @@ export function registerStudioRoutes(app: express.Express): void {
           getWorkspaceInvitationsCol().find().toArray(),
           getSettings(),
         ]);
+
+      if (projects.length === 0) {
+        const defaultProj: StudioProject = {
+          id: 'proj_demo',
+          name: 'E-Commerce Checkout & Pagamentos',
+          description: 'Plataforma de checkout com microsserviços integrados via Mock Proxy',
+          status: 'Ativo',
+          tags: ['checkout', 'pagamento', 'multi-hop'],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          createdBy: 'Adilson Cruz',
+        };
+        await getProjectsCol().insertOne(defaultProj);
+        projects = [defaultProj];
+      }
+
+      if (apis.length === 0) {
+        const nowStr = new Date().toISOString();
+        const seedApis: StudioApi[] = [
+          {
+            id: 'api_checkout',
+            name: 'Checkout Orchestrator',
+            projectId: 'proj_demo',
+            apiType: 'Origem',
+            baseUrl: 'http://localhost:3000',
+            description: 'Orquestrador de checkout responsável por coordenar validação de estoque, antifraude e pagamento.',
+            defaultTimeoutMs: 5000,
+            status: 'Ativa',
+            recentEndpoints: [{ method: 'POST', path: '/checkout', avgLatencyMs: 45, requestsCount: 12 }],
+            createdAt: nowStr,
+            updatedAt: nowStr,
+          },
+          {
+            id: 'api_estoque',
+            name: 'Serviço de Estoque',
+            projectId: 'proj_demo',
+            apiType: 'Destino',
+            baseUrl: 'http://localhost:8083',
+            description: 'API Real de estoque para consulta e reserva de produtos físicos.',
+            defaultTimeoutMs: 3000,
+            status: 'Ativa',
+            recentEndpoints: [{ method: 'GET', path: '/v1/estoque/PROD_IPHONE_15', avgLatencyMs: 14, requestsCount: 8 }],
+            createdAt: nowStr,
+            updatedAt: nowStr,
+          },
+          {
+            id: 'api_antifraude',
+            name: 'Serviço Antifraude',
+            projectId: 'proj_demo',
+            apiType: 'Destino',
+            baseUrl: 'http://localhost:8084',
+            description: 'API de pontuação de risco e biometria com mock configurado no cenário.',
+            defaultTimeoutMs: 4000,
+            status: 'Ativa',
+            recentEndpoints: [{ method: 'POST', path: '/v1/antifraude/analisar', avgLatencyMs: 6, requestsCount: 8 }],
+            createdAt: nowStr,
+            updatedAt: nowStr,
+          },
+          {
+            id: 'api_pagamento',
+            name: 'Gateway de Pagamento',
+            projectId: 'proj_demo',
+            apiType: 'Destino',
+            baseUrl: 'http://localhost:8082',
+            description: 'Gateway que processa cartões/PIX e propaga X-Scenario-Id para a adquirente.',
+            defaultTimeoutMs: 6000,
+            status: 'Ativa',
+            recentEndpoints: [{ method: 'POST', path: '/v1/pagamentos/processar', avgLatencyMs: 38, requestsCount: 8 }],
+            createdAt: nowStr,
+            updatedAt: nowStr,
+          },
+          {
+            id: 'api_adquirente',
+            name: 'Adquirente Bancária',
+            projectId: 'proj_demo',
+            apiType: 'Destino',
+            baseUrl: 'http://localhost:8086',
+            description: 'Adquirente downstream chamada pelo gateway de pagamento, mockada via proxy.',
+            defaultTimeoutMs: 5000,
+            status: 'Ativa',
+            recentEndpoints: [{ method: 'POST', path: '/v1/adquirente/autorizar', avgLatencyMs: 8, requestsCount: 8 }],
+            createdAt: nowStr,
+            updatedAt: nowStr,
+          },
+        ];
+        await getApisCol().insertMany(seedApis);
+        apis = seedApis;
+      }
 
       res.json({
         projects,
@@ -807,7 +954,7 @@ export function registerStudioRoutes(app: express.Express): void {
     try {
       const settings = await getSettings();
       const apis = await getApisCol().find().toArray();
-      res.json(buildApiHealthMonitorPayload(apis, settings));
+      res.json(await buildApiHealthMonitorPayload(apis, settings));
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }
@@ -818,21 +965,8 @@ export function registerStudioRoutes(app: express.Express): void {
       const existing = await getApisCol().findOne({ id: req.params.id });
       if (!existing) return res.status(404).json({ error: 'API_NOT_FOUND' });
       const settings = await getSettings();
-      const verifiedOnboarding = verifyOnboardingByMockEngine(
-        existing.baseUrl,
-        existing.onboarding,
-        settings
-      );
-      const nextStatus = resolveApiStatusFromOnboarding(verifiedOnboarding);
-      const updated: StudioApi = {
-        ...existing,
-        onboarding: verifiedOnboarding,
-        status: nextStatus,
-        updatedAt: new Date().toISOString(),
-      };
-      await getApisCol().updateOne({ id: req.params.id }, { $set: updated });
       const apis = await getApisCol().find().toArray();
-      res.json(buildApiHealthMonitorPayload(apis, settings));
+      res.json(await buildApiHealthMonitorPayload(apis, settings));
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }

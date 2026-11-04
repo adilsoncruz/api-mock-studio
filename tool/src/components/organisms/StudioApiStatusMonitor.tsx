@@ -132,7 +132,7 @@ export const StudioApiStatusMonitor: React.FC<StudioApiStatusMonitorProps> = ({
             />
             <Activity className="w-3.5 h-3.5 text-[#FF7A00]" />
             <span className="text-[11px] font-bold text-white">
-              Monitor da API de Mock
+              Monitor de Tráfego Mock Proxy (:8085)
             </span>
           </div>
 
@@ -140,19 +140,18 @@ export const StudioApiStatusMonitor: React.FC<StudioApiStatusMonitorProps> = ({
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#0C261A] border border-[#22C55E]/40 text-[#4ADE80] font-semibold">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{readyCount} Prontas (Ativas)</span>
+              <span>{readyCount} Ativas com Tráfego</span>
             </span>
 
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#2A1B0E] border border-[#FF7A00]/40 text-[#FFB366] font-semibold">
               <Clock className="w-3.5 h-3.5" />
-              <span>{onboardingCount} Em Onboarding</span>
+              <span>{onboardingCount} Aguardando Tráfego</span>
             </span>
 
             <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-[#94A0AE] pl-1">
-              <span>Endpoint:</span>
+              <span>Proxy Port:</span>
               <code className="font-mono text-[#93C5FD] bg-[#0B0F16] px-1.5 py-0.5 rounded border border-[#1E2736]">
-                {monitorData?.healthcheckEndpoint ||
-                  'https://api-mock-studio.internal.empresa.com/health'}
+                HTTP_PROXY=http://localhost:8085
               </code>
             </span>
           </div>
@@ -243,18 +242,12 @@ export const StudioApiStatusMonitor: React.FC<StudioApiStatusMonitorProps> = ({
             <div className="flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-[#FF7A00]" />
               <span>
-                Validação contínua de prontidão pela API de Mock (
-                <strong className="text-white font-mono">
-                  {monitorData?.mockApiHost}
-                </strong>
-                ) e Access Group{' '}
-                <strong className="text-[#FFB366] font-mono">
-                  {monitorData?.accessGroupName}
-                </strong>
+                Detecção automática de tráfego via Mock Proxy (<strong className="text-white font-mono">{monitorData?.mockApiHost || 'http://localhost:8085'}</strong>). 
+                APIs tornam-se <strong className="text-[#4ADE80]">Ativas</strong> assim que uma requisição correspondente ao seu Host é interceptada.
               </span>
             </div>
             <span>
-              Clique em uma API para inspecionar ou forçar revalidação individual
+              Clique em uma API para inspecionar ou forçar revalidação de tráfego
             </span>
           </div>
 
@@ -263,18 +256,10 @@ export const StudioApiStatusMonitor: React.FC<StudioApiStatusMonitorProps> = ({
               <thead>
                 <tr className="border-b border-[#1A2332] text-[11px] text-[#8E9BAE]">
                   <th className="py-2 pr-3 font-medium">API</th>
-                  <th className="py-2 px-2 font-medium text-center">
-                    1. Host Health
-                  </th>
-                  <th className="py-2 px-2 font-medium text-center">
-                    2. Access Group
-                  </th>
-                  <th className="py-2 px-2 font-medium text-center">
-                    3. SDK Config (PR)
-                  </th>
-                  <th className="py-2 px-2 font-medium text-center">
-                    4. Release Heartbeat
-                  </th>
+                  <th className="py-2 px-2 font-medium">Host Detectado</th>
+                  <th className="py-2 px-2 font-medium text-center">Proxy Conectado</th>
+                  <th className="py-2 px-2 font-medium">Último Tráfego</th>
+                  <th className="py-2 px-2 font-medium text-center">Total Requests</th>
                   <th className="py-2 px-2 font-medium">Diagnóstico</th>
                   <th className="py-2 px-2 font-medium text-center">Status</th>
                   <th className="py-2 pl-2 font-medium text-right">Ação</th>
@@ -284,6 +269,7 @@ export const StudioApiStatusMonitor: React.FC<StudioApiStatusMonitorProps> = ({
                 {diagnostics.map((diag) => {
                   const isSelected = selectedApiId === diag.apiId;
                   const isValidatingThis = validatingApiId === diag.apiId;
+                  const isProxyOk = diag.proxyTrafficOk || diag.status === 'Ativa';
                   return (
                     <tr
                       key={diag.apiId}
@@ -303,64 +289,39 @@ export const StudioApiStatusMonitor: React.FC<StudioApiStatusMonitorProps> = ({
                         </div>
                       </td>
 
-                      <td className="py-2 px-2 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            diag.hostHealthOk
-                              ? 'bg-[#0C261A] text-[#4ADE80] border border-[#22C55E]/30'
-                              : 'bg-[#26190E] text-[#FFB366] border border-[#FF7A00]/30'
-                          }`}
-                        >
-                          <Globe className="w-3 h-3" />
-                          {diag.hostHealthOk ? 'OK' : 'Pendente'}
-                        </span>
+                      <td className="py-2 px-2 font-mono text-[11px] text-[#93C5FD]">
+                        {diag.host || diag.baseUrl.replace(/^https?:\/\//i, '').split('/')[0]}
                       </td>
 
                       <td className="py-2 px-2 text-center">
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            diag.accessGroupReady
+                            isProxyOk
                               ? 'bg-[#0C261A] text-[#4ADE80] border border-[#22C55E]/30'
                               : 'bg-[#26190E] text-[#FFB366] border border-[#FF7A00]/30'
                           }`}
                         >
-                          <KeyRound className="w-3 h-3" />
-                          {diag.accessGroupReady ? 'Liberado' : 'Pendente'}
+                          <Activity className="w-3 h-3" />
+                          {isProxyOk ? 'Ativo' : 'Aguardando'}
                         </span>
                       </td>
 
-                      <td className="py-2 px-2 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            diag.sdkConfigured
-                              ? 'bg-[#0C261A] text-[#4ADE80] border border-[#22C55E]/30'
-                              : 'bg-[#26190E] text-[#FFB366] border border-[#FF7A00]/30'
-                          }`}
-                        >
-                          <GitPullRequest className="w-3 h-3" />
-                          {diag.sdkConfigured ? 'Mergeado' : 'Pendente'}
-                        </span>
+                      <td className="py-2 px-2 font-mono text-[11px] text-[#C4CDD8]">
+                        {diag.lastTrafficAt
+                          ? new Date(diag.lastTrafficAt).toLocaleTimeString('pt-BR')
+                          : '—'}
                       </td>
 
-                      <td className="py-2 px-2 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            diag.releaseHeartbeatOk
-                              ? 'bg-[#0C261A] text-[#4ADE80] border border-[#22C55E]/30'
-                              : 'bg-[#1D2430] text-[#94A0AE] border border-[#333F4F]'
-                          }`}
-                        >
-                          <Rocket className="w-3 h-3" />
-                          {diag.releaseHeartbeatOk ? 'Ativo' : 'Sem sinal'}
-                        </span>
+                      <td className="py-2 px-2 text-center font-mono font-bold text-white text-[11px]">
+                        {diag.totalRequestsCount ?? 0}
                       </td>
 
                       <td className="py-2 px-2 text-[11px] text-[#C4CDD8]">
                         <div className="flex items-center gap-1.5">
-                          {diag.ready ? (
+                          {isProxyOk ? (
                             <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
                           ) : (
-                            <AlertCircle className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                            <Clock className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
                           )}
                           <span className="truncate max-w-[240px]">
                             {diag.diagnosticMessage}

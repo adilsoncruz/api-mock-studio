@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowLeftRight,
   BarChart3,
@@ -191,25 +192,28 @@ function getNormalizedOnboarding(
 
 function calculateOnboardingMetrics(
   onboarding: StudioApiOnboarding,
-  manualStatus?: StudioApi['status']
+  manualStatus?: StudioApi['status'],
+  proxyStatus?: StudioApi['proxyStatus']
 ) {
-  const step1Done = Boolean(onboarding.hostConfigured);
-  const step2Done = onboarding.accessGroupStatus === 'CONCLUIDO';
-  const step3Done = onboarding.sdkPrStatus === 'CONCLUIDO';
-  const step4Done = onboarding.releaseStatus === 'CONCLUIDO';
+  const isProxyActive =
+    manualStatus === 'Ativa' ||
+    Boolean(proxyStatus?.isRecent || (proxyStatus?.totalRequestsCount ?? 0) > 0);
 
-  const completedSteps = [step1Done, step2Done, step3Done, step4Done].filter(
-    Boolean
-  ).length;
-  const totalSteps = 4;
-  const allCompleted = completedSteps === totalSteps;
+  const step1Done = Boolean(onboarding.hostConfigured);
+  const step2Done = true; // Proxy Configurado
+  const step3Done = isProxyActive; // Tráfego recebido pelo Mock Proxy
+  const step4Done = isProxyActive;
+
+  const completedSteps = isProxyActive ? 3 : 2;
+  const totalSteps = 3;
+  const allCompleted = isProxyActive;
 
   const effectiveStatus: StudioApi['status'] =
     manualStatus === 'Inativa'
       ? 'Inativa'
-      : allCompleted
+      : isProxyActive
       ? 'Ativa'
-      : 'Em Onboarding';
+      : 'Aguardando Tráfego';
 
   return {
     step1Done,
@@ -513,13 +517,13 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
       .map((api) => {
         const project = projects.find((p) => p.id === api.projectId);
         const onboarding = getNormalizedOnboarding(api, defaultProvider);
-        const metrics = calculateOnboardingMetrics(onboarding, api.status);
+        const metrics = calculateOnboardingMetrics(onboarding, api.status, api.proxyStatus);
         return {
           ...api,
           projectName: project?.name || 'E-commerce',
           onboarding,
           metrics,
-          status: metrics.effectiveStatus,
+          status: api.status === 'Inativa' ? 'Inativa' : metrics.effectiveStatus,
         };
       })
       .filter((item) => {
@@ -706,7 +710,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                 <th className="py-3 pl-4 pr-2 font-medium">Nome ↑</th>
                 <th className="py-3 px-2 font-medium">Projeto</th>
                 <th className="py-3 px-2 font-medium">Host da API</th>
-                <th className="py-3 px-2 font-medium">Etapas (Onboarding)</th>
+                <th className="py-3 px-2 font-medium">Tráfego Mock Proxy</th>
                 <th className="py-3 px-2 font-medium text-center">Status</th>
                 <th className="py-3 pl-1 pr-3"></th>
               </tr>
@@ -760,59 +764,25 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                       {api.baseUrl}
                     </td>
                     <td className="py-3.5 px-2">
-                      <div className="space-y-1 min-w-[140px] max-w-[200px]">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span
-                            className={`font-semibold ${
-                              completedSteps === totalSteps
-                                ? 'text-[#4ADE80]'
-                                : 'text-[#FFB366]'
-                            }`}
-                          >
-                            {completedSteps}/{totalSteps} concluídas
+                      <div className="flex items-center gap-1.5 min-w-[140px]">
+                        {api.proxyStatus?.totalRequestsCount || api.status === 'Ativa' ? (
+                          <div className="space-y-0.5">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#4ADE80]">
+                              <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+                              Tráfego Ativo ({api.proxyStatus?.totalRequestsCount ?? 1} reqs)
+                            </span>
+                            <div className="text-[10px] font-mono text-[#8E9BAE]">
+                              {api.proxyStatus?.lastTrafficAt
+                                ? `Última: ${new Date(api.proxyStatus.lastTrafficAt).toLocaleTimeString('pt-BR')}`
+                                : 'Conectada via Proxy'}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#2A1B0E] text-[#FFB366] border border-[#FF7A00]/40">
+                            <Clock className="w-3 h-3" />
+                            Aguardando Tráfego
                           </span>
-                        </div>
-                        {/* 4 segment progress bar */}
-                        <div className="grid grid-cols-4 gap-1">
-                          <div
-                            title="1. Host da API"
-                            className={`h-1.5 rounded-full ${
-                              step1Done ? 'bg-[#22C55E]' : 'bg-[#253042]'
-                            }`}
-                          />
-                          <div
-                            title="2. Access Group"
-                            className={`h-1.5 rounded-full ${
-                              step2Done
-                                ? 'bg-[#22C55E]'
-                                : api.onboarding.accessGroupStatus ===
-                                  'EM_ANDAMENTO'
-                                ? 'bg-[#FF7A00]'
-                                : 'bg-[#253042]'
-                            }`}
-                          />
-                          <div
-                            title="3. PR do SDK"
-                            className={`h-1.5 rounded-full ${
-                              step3Done
-                                ? 'bg-[#22C55E]'
-                                : api.onboarding.sdkPrStatus === 'EM_ANDAMENTO'
-                                ? 'bg-[#FF7A00]'
-                                : 'bg-[#253042]'
-                            }`}
-                          />
-                          <div
-                            title="4. Release com SDK"
-                            className={`h-1.5 rounded-full ${
-                              step4Done
-                                ? 'bg-[#22C55E]'
-                                : api.onboarding.releaseStatus ===
-                                  'EM_ANDAMENTO'
-                                ? 'bg-[#FF7A00]'
-                                : 'bg-[#253042]'
-                            }`}
-                          />
-                        </div>
+                        )}
                       </div>
                     </td>
                     <td className="py-3.5 px-2 text-center whitespace-nowrap">
@@ -975,7 +945,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                 }`}
               >
                 <span>
-                  Dependências SDK ({activeApi.metrics.completedSteps}/4)
+                  Mock Proxy &amp; Conectividade
                 </span>
                 {activeTab === 'onboarding' && (
                   <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF7A00]" />
@@ -1013,20 +983,17 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
               </button>
             </div>
 
-            {/* PIPELINE DE PRONTIDÃO DAS 4 ETAPAS (Visível em Visão Geral e em Dependências SDK) */}
+            {/* CONECTIVIDADE VIA MOCK PROXY (Visível em Visão Geral e na aba Mock Proxy) */}
             {(activeTab === 'overview' || activeTab === 'onboarding') && (
               <div className="p-3.5 rounded-[10px] bg-[#151B26] border border-[#243042] space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#FF7A00]" />
-                      <span>
-                        Verificação Automática pela API de Mock (
-                        {activeApi.metrics.completedSteps}/4)
-                      </span>
+                      <Activity className="w-4 h-4 text-[#FF7A00]" />
+                      <span>Conectividade via Mock Proxy (:8085)</span>
                     </div>
                     <p className="text-[11px] text-[#9BA6B2] mt-0.5">
-                      O status de cada etapa é verificado automaticamente pela API de Mock ({lastVerifiedLabel}).
+                      O Mock Proxy intercepta chamadas enviadas para este Host. Quando uma requisição é recebida, a API torna-se <strong>Ativa</strong> automaticamente.
                     </p>
                   </div>
 
@@ -1035,7 +1002,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                     onClick={() => handleVerifyWithMockApi(activeApi)}
                     disabled={verifyingWithMockApi}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A2332] hover:bg-[#222E42] border border-[#2F3E56] text-[11px] font-semibold text-[#FFB366] cursor-pointer shrink-0"
-                    title="Solicitar nova verificação automática das etapas pela API de Mock"
+                    title="Consultar tráfego recente do Mock Proxy para este Host"
                   >
                     <RefreshCw
                       className={`w-3 h-3 ${
@@ -1045,12 +1012,12 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                     <span>
                       {verifyingWithMockApi
                         ? 'Verificando...'
-                        : 'Revalidar na API de Mock'}
+                        : 'Verificar Tráfego'}
                     </span>
                   </button>
                 </div>
 
-                {/* 4 Dependency Steps Cards (Strictly Read-Only Statuses) */}
+                {/* 3 Etapas Transparentes do Mock Proxy */}
                 <div className="space-y-2 text-xs">
                   {/* Step 1: Host da API */}
                   <div className="p-2.5 rounded-lg bg-[#0E131B] border border-[#1E2736] flex items-center justify-between gap-2">
@@ -1058,137 +1025,79 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                       <Globe className="w-4 h-4 text-[#FF7A00] shrink-0" />
                       <div className="min-w-0">
                         <div className="font-semibold text-white">
-                          1. Host da API Configurado
+                          1. Host Registrado no Studio
                         </div>
                         <div className="text-[11px] font-mono text-[#9BA6B5] truncate">
-                          {activeApi.baseUrl}
+                          {activeApi.baseUrl} (Host: {activeApi.baseUrl.replace(/^https?:\/\//i, '').split('/')[0]})
                         </div>
                       </div>
                     </div>
-                    <div
-                      className="shrink-0"
-                      title="Verificado automaticamente pela API de Mock"
-                    >
-                      {renderStepBadge(
-                        activeApi.onboarding.hostConfigured
-                          ? 'CONCLUIDO'
-                          : 'PENDENTE'
-                      )}
-                    </div>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0C261A] text-[#4ADE80] border border-[#22C55E]/30 shrink-0">
+                      <CheckCircle2 className="w-3 h-3" />
+                      REGISTRADO
+                    </span>
                   </div>
 
-                  {/* Step 2: Access Group da API de Mock */}
+                  {/* Step 2: Configuração do Consumidor via Mock Proxy */}
                   <div className="p-2.5 rounded-lg bg-[#0E131B] border border-[#1E2736] space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <KeyRound className="w-4 h-4 text-[#FF7A00] shrink-0" />
+                        <Terminal className="w-4 h-4 text-[#FF7A00] shrink-0" />
                         <div className="min-w-0">
-                          <div className="font-semibold text-white flex items-center gap-1.5">
-                            <span>2. Access Group ({configuredAccessGroup})</span>
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[#1A2332] text-[#FFB366]">
-                              {activeApi.onboarding.accessGroupProvider || 'FURY'}
-                            </span>
+                          <div className="font-semibold text-white">
+                            2. Configurar Consumidor via Proxy
                           </div>
-                          <div className="text-[11px] text-[#9BA6B5] truncate">
-                            {activeApi.onboarding.accessGroupServiceIdentity ||
-                              'Identidade de serviço ainda não informada'}
+                          <div className="text-[11px] text-[#9BA6B5]">
+                            Aponte a aplicação para o Mock Proxy (sem necessidade de SDK ou lib específica)
                           </div>
                         </div>
                       </div>
-                      <div
-                        className="shrink-0"
-                        title="Verificado automaticamente pela API de Mock"
-                      >
-                        {renderStepBadge(activeApi.onboarding.accessGroupStatus)}
-                      </div>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/30 shrink-0 font-mono">
+                        HTTP_PROXY=:8085
+                      </span>
                     </div>
-                    {activeApi.onboarding.accessGroupRequestUrl && (
-                      <div className="pl-6 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-mono text-[#93C5FD] truncate">
-                          {activeApi.onboarding.accessGroupRequestUrl}
-                        </span>
-                        <a
-                          href={activeApi.onboarding.accessGroupRequestUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#FFB366] hover:underline shrink-0"
-                        >
-                          <span>Solicitação</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    )}
+
+                    <div className="pl-6 pt-1 text-[11px] font-mono bg-[#090D14] p-2 rounded border border-[#182232] text-[#93C5FD] space-y-1">
+                      <div># Docker / Terminal / Kubernetes:</div>
+                      <div className="text-[#4ADE80]">export HTTP_PROXY=http://localhost:8085</div>
+                      <div className="text-[#9BA6B5]"># Java: -Dhttp.proxyHost=mock-proxy -Dhttp.proxyPort=8085</div>
+                    </div>
                   </div>
 
-                  {/* Step 3: PR da Implementação do SDK */}
+                  {/* Step 3: Detecção de Tráfego pelo Mock Proxy */}
                   <div className="p-2.5 rounded-lg bg-[#0E131B] border border-[#1E2736] space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <GitPullRequest className="w-4 h-4 text-[#FF7A00] shrink-0" />
+                        <Activity className="w-4 h-4 text-[#FF7A00]" />
                         <div className="min-w-0">
                           <div className="font-semibold text-white flex items-center gap-1.5">
-                            <span>3. PR da Implementação do SDK</span>
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[#1A2332] text-[#93C5FD]">
-                              {activeApi.onboarding.sdkLanguage || 'Kotlin / Spring'}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-[#9BA6B5] truncate">
-                            {activeApi.onboarding.sdkPrUrl ||
-                              'Nenhuma Pull Request vinculada'}
-                          </div>
-                        </div>
-                      </div>
-                      <div
-                        className="shrink-0"
-                        title="Verificado automaticamente pela API de Mock"
-                      >
-                        {renderStepBadge(activeApi.onboarding.sdkPrStatus)}
-                      </div>
-                    </div>
-                    {activeApi.onboarding.sdkPrUrl && (
-                      <div className="pl-6 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="font-mono text-[#93C5FD] truncate">
-                          {activeApi.onboarding.sdkPrUrl}
-                        </span>
-                        <a
-                          href={activeApi.onboarding.sdkPrUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#FFB366] hover:underline shrink-0"
-                        >
-                          <span>Ver PR</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Step 4: Release da API com SDK configurado */}
-                  <div className="p-2.5 rounded-lg bg-[#0E131B] border border-[#1E2736] space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Rocket className="w-4 h-4 text-[#FF7A00] shrink-0" />
-                        <div className="min-w-0">
-                          <div className="font-semibold text-white flex items-center gap-1.5">
-                            <span>4. Release Publicada com SDK</span>
-                            {activeApi.onboarding.releaseVersion && (
-                              <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[#1A2332] text-[#4ADE80]">
-                                {activeApi.onboarding.releaseVersion}
+                            <span>3. Tráfego Recebido pelo Mock Proxy</span>
+                            {activeApi.proxyStatus?.totalRequestsCount ? (
+                              <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-[#0C261A] text-[#4ADE80]">
+                                {activeApi.proxyStatus.totalRequestsCount} requests
                               </span>
-                            )}
+                            ) : null}
                           </div>
                           <div className="text-[11px] text-[#9BA6B5] truncate">
-                            {activeApi.onboarding.releaseVersion
-                              ? `Versão ${activeApi.onboarding.releaseVersion} apontando para ${configuredMockHost}`
-                              : 'Aguardando publicação de release com o SDK configurado'}
+                            {activeApi.proxyStatus?.lastTrafficAt
+                              ? `Último tráfego recebido às ${new Date(activeApi.proxyStatus.lastTrafficAt).toLocaleTimeString('pt-BR')} via ${activeApi.proxyStatus.lastHttpMethod || 'HTTP'} ${activeApi.proxyStatus.lastEndpoint || ''}`
+                              : 'Aguardando 1ª requisição enviada via Mock Proxy para este Host'}
                           </div>
                         </div>
                       </div>
-                      <div
-                        className="shrink-0"
-                        title="Verificado automaticamente pela API de Mock"
-                      >
-                        {renderStepBadge(activeApi.onboarding.releaseStatus)}
+
+                      <div className="shrink-0">
+                        {activeApi.status === 'Ativa' || (activeApi.proxyStatus?.totalRequestsCount ?? 0) > 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#0C261A] text-[#4ADE80] border border-[#22C55E]/40">
+                            <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+                            TRÁFEGO ATIVO (ATIVA)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#2A1B0E] text-[#FFB366] border border-[#FF7A00]/40">
+                            <Clock className="w-3 h-3" />
+                            AGUARDANDO TRÁFEGO
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

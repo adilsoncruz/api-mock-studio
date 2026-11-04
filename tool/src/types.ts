@@ -80,6 +80,15 @@ export interface StudioApiOnboarding {
   releaseDeployUrl?: string; // Ex: URL da release / pipeline deploy
 }
 
+export interface StudioApiProxyStatus {
+  lastTrafficAt?: string;
+  totalRequestsCount?: number;
+  lastHttpMethod?: string;
+  lastEndpoint?: string;
+  lastClientHost?: string;
+  isRecent?: boolean;
+}
+
 export interface StudioApi {
   id: string;
   name: string;
@@ -88,7 +97,8 @@ export interface StudioApi {
   baseUrl: string;
   description: string;
   defaultTimeoutMs: number;
-  status: 'Ativa' | 'Em Onboarding' | 'Pendente' | 'Inativa';
+  status: 'Ativa' | 'Aguardando Tráfego' | 'Em Onboarding' | 'Pendente' | 'Inativa';
+  proxyStatus?: StudioApiProxyStatus;
   onboarding?: StudioApiOnboarding;
   recentEndpoints: StudioApiEndpointSummary[];
   createdAt: string;
@@ -99,6 +109,11 @@ export interface ApiHealthDiagnostic {
   apiId: string;
   apiName: string;
   baseUrl: string;
+  host?: string;
+  proxyTrafficOk?: boolean;
+  totalRequestsCount?: number;
+  lastTrafficAt?: string;
+  lastEndpoint?: string;
   hostHealthOk: boolean;
   accessGroupReady: boolean;
   sdkConfigured: boolean;
