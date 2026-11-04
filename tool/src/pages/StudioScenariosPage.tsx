@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  CornerDownRight,
   Edit3,
   ExternalLink,
   FileText,
@@ -211,6 +212,34 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
     }
     return list;
   }, [currentScenario, scenarioMocks]);
+
+  // Map parent integrations to their downstream sub-requests (e.g. Gateway -> Adquirente)
+  const subRequestMap = useMemo(() => {
+    const map: Record<string, ScenarioIntegrationConfig[]> = {};
+    for (const integ of effectiveIntegrations) {
+      const parent = effectiveIntegrations.find(
+        (p) =>
+          p.id !== integ.id &&
+          (p.targetApiId === integ.originApiId || p.id === integ.originApiId)
+      );
+      if (parent) {
+        if (!map[parent.id]) map[parent.id] = [];
+        map[parent.id].push(integ);
+      }
+    }
+    return map;
+  }, [effectiveIntegrations]);
+
+  // Primary integrations (directly invoked by the main app in test)
+  const primaryIntegrations = useMemo(() => {
+    return effectiveIntegrations.filter((integ) => {
+      return !effectiveIntegrations.some(
+        (p) =>
+          p.id !== integ.id &&
+          (p.targetApiId === integ.originApiId || p.id === integ.originApiId)
+      );
+    });
+  }, [effectiveIntegrations]);
 
   // Filtered mocks in the Mocks tab
   const filteredMocks = useMemo(() => {
@@ -1334,84 +1363,183 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                     <span className="text-[10px] font-mono text-[#94A0AE]">egress</span>
                   </div>
 
-                  {/* Step 3: Outbound Integrations (Parallel Branches) */}
-                  <div className="flex-1 space-y-3">
-                    {effectiveIntegrations.map((integ, index) => {
+                  {/* Step 3: Outbound Integrations (Parallel Primary Branches) */}
+                  <div className="flex-1 space-y-3.5 min-w-[360px]">
+                    {primaryIntegrations.map((integ, index) => {
                       const isMock = integ.mode === 'MOCKED';
                       const isPropagated = integ.propagateScenarioId;
+                      const subRequests = subRequestMap[integ.id] || [];
 
                       return (
-                        <div
-                          key={integ.id}
-                          className={`p-3.5 rounded-xl border transition-all ${
-                            isMock
-                              ? 'bg-[#081810] border-[#22C55E]/50 shadow-[0_0_15px_rgba(34,197,94,0.1)]'
-                              : isPropagated
-                              ? 'bg-[#1C1608] border-[#F59E0B]/50'
-                              : 'bg-[#0C1524] border-[#3B82F6]/50'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold bg-white/10 text-white font-mono">
-                                0{index + 1}
-                              </span>
-                              <span className="text-xs font-bold text-white truncate max-w-[200px]">
-                                {integ.name}
-                              </span>
-                            </div>
-
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                isMock
-                                  ? 'bg-[#22C55E]/20 text-[#4ADE80]'
-                                  : isPropagated
-                                  ? 'bg-[#F59E0B]/20 text-[#FBBF24]'
-                                  : 'bg-[#3B82F6]/20 text-[#60A5FA]'
-                              }`}
-                            >
-                              {isMock
-                                ? 'MOCK INTERCEPTADO'
+                        <div key={integ.id} className="space-y-2">
+                          {/* Primary Integration Card */}
+                          <div
+                            className={`p-3.5 rounded-xl border transition-all ${
+                              isMock
+                                ? 'bg-[#081810] border-[#22C55E]/50 shadow-[0_0_15px_rgba(34,197,94,0.1)]'
                                 : isPropagated
-                                ? 'REPASSA CENÁRIO (MULTI-HOP)'
-                                : 'CHAMADA REAL'}
-                            </span>
-                          </div>
-
-                          <div className="mt-2 flex items-center justify-between gap-3 text-xs font-mono">
-                            <div className="flex items-center gap-1.5 truncate">
-                              <HttpMethodBadge method={integ.method} />
-                              <span className="text-[#E8EDF2] truncate">{integ.endpoint}</span>
-                            </div>
-
-                            <div className="flex items-center gap-2 text-[11px] shrink-0">
-                              {integ.directMockId && (
-                                <span className="text-[#FF850A] font-bold">
-                                  ID: {integ.directMockId}
+                                ? 'bg-[#1C1608] border-[#F59E0B]/60 shadow-[0_0_15px_rgba(245,158,11,0.08)]'
+                                : 'bg-[#0C1524] border-[#3B82F6]/50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold bg-white/10 text-white font-mono">
+                                  0{index + 1}
                                 </span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onOpenMatchInspectorWithContext(
-                                    currentScenario.id,
-                                    integ.targetApiId || integ.id
-                                  )
-                                }
-                                className="text-[#94A0AE] hover:text-white underline cursor-pointer"
-                              >
-                                Match Inspector
-                              </button>
+                                <span className="text-xs font-bold text-white truncate max-w-[220px]">
+                                  {integ.name}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                {subRequests.length > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FF7A00]/20 text-[#FF9F3D] border border-[#FF7A00]/30 whitespace-nowrap">
+                                    {subRequests.length} {subRequests.length === 1 ? 'Sub-request' : 'Sub-requests'}
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    isMock
+                                      ? 'bg-[#22C55E]/20 text-[#4ADE80]'
+                                      : isPropagated
+                                      ? 'bg-[#F59E0B]/20 text-[#FBBF24]'
+                                      : 'bg-[#3B82F6]/20 text-[#60A5FA]'
+                                  }`}
+                                >
+                                  {isMock
+                                    ? 'MOCK INTERCEPTADO'
+                                    : isPropagated
+                                    ? 'REPASSA CENÁRIO (MULTI-HOP)'
+                                    : 'CHAMADA REAL'}
+                                </span>
+                              </div>
                             </div>
+
+                            <div className="mt-2 flex items-center justify-between gap-3 text-xs font-mono">
+                              <div className="flex items-center gap-1.5 truncate">
+                                <HttpMethodBadge method={integ.method} />
+                                <span className="text-[#E8EDF2] truncate">{integ.endpoint}</span>
+                              </div>
+
+                              <div className="flex items-center gap-2 text-[11px] shrink-0">
+                                {integ.directMockId && (
+                                  <span className="text-[#FF850A] font-bold">
+                                    ID: {integ.directMockId}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenMatchInspectorWithContext(
+                                      currentScenario.id,
+                                      integ.targetApiId || integ.id
+                                    )
+                                  }
+                                  className="text-[#94A0AE] hover:text-white underline cursor-pointer"
+                                >
+                                  Match Inspector
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Multi-Hop Downstream Indicator */}
+                            {isPropagated && (
+                              <div className="mt-2.5 pt-2 border-t border-[#F59E0B]/30 flex items-center justify-between text-[11px] text-[#FBBF24]">
+                                <div className="flex items-center gap-2">
+                                  <GitBranch className="w-3.5 h-3.5 text-[#FF7A00]" />
+                                  <span>
+                                    Propaga <strong>X-Scenario-Id</strong> para sub-chamadas downstream
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-mono text-[#94A0AE]">
+                                  Destino: {integ.targetApiId}
+                                </span>
+                              </div>
+                            )}
                           </div>
 
-                          {/* Multi-Hop Downstream Indicator */}
-                          {isPropagated && (
-                            <div className="mt-2.5 pt-2 border-t border-[#F59E0B]/30 flex items-center gap-2 text-[11px] text-[#FBBF24]">
-                              <GitBranch className="w-3.5 h-3.5" />
-                              <span>
-                                Propaga <strong>X-Scenario-Id</strong> para sub-chamadas downstream
-                              </span>
+                          {/* Visual Downstream Sub-requests Branch (Cascade from Parent Gateway) */}
+                          {subRequests.length > 0 && (
+                            <div className="pl-6 pt-1 space-y-2 relative before:content-[''] before:absolute before:left-3 before:top-0 before:bottom-4 before:w-0.5 before:bg-gradient-to-b before:from-[#F59E0B] before:to-[#22C55E]/50">
+                              {subRequests.map((sub, sIdx) => {
+                                const isSubMock = sub.mode === 'MOCKED';
+                                return (
+                                  <div
+                                    key={sub.id}
+                                    className={`p-3 rounded-xl border relative shadow-md transition-all ${
+                                      isSubMock
+                                        ? 'bg-[#07170E] border-[#22C55E]/60 shadow-[0_0_12px_rgba(34,197,94,0.12)]'
+                                        : 'bg-[#091322] border-[#3B82F6]/50'
+                                    }`}
+                                  >
+                                    {/* Branch connector hook */}
+                                    <div className="absolute -left-3 top-4 w-3 h-0.5 bg-[#F59E0B]" />
+
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-2">
+                                        <div className="w-4 h-4 rounded bg-[#FF7A00]/20 text-[#FF7A00] flex items-center justify-center">
+                                          <CornerDownRight className="w-3 h-3 stroke-[2.5]" />
+                                        </div>
+                                        <span className="text-xs font-bold text-white truncate max-w-[220px]">
+                                          {sub.name}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#FF7A00]/15 text-[#FF9F3D] font-mono whitespace-nowrap">
+                                          Nível 2 Downstream
+                                        </span>
+                                        <span
+                                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                            isSubMock
+                                              ? 'bg-[#22C55E]/20 text-[#4ADE80]'
+                                              : 'bg-[#3B82F6]/20 text-[#60A5FA]'
+                                          }`}
+                                        >
+                                          {isSubMock ? 'MOCK DOWNSTREAM' : 'CHAMADA REAL'}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <div className="mt-2 flex items-center justify-between gap-2 text-xs font-mono">
+                                      <div className="flex items-center gap-1.5 truncate">
+                                        <HttpMethodBadge method={sub.method} />
+                                        <span className="text-[#E8EDF2] font-semibold truncate">
+                                          {sub.endpoint}
+                                        </span>
+                                      </div>
+
+                                      <div className="flex items-center gap-2 text-[11px] shrink-0">
+                                        {sub.directMockId && (
+                                          <span className="text-[#FF850A] font-bold">
+                                            ID: {sub.directMockId}
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onOpenMatchInspectorWithContext(
+                                              currentScenario.id,
+                                              sub.targetApiId || sub.id
+                                            )
+                                          }
+                                          className="text-[#94A0AE] hover:text-white underline cursor-pointer"
+                                        >
+                                          Match Inspector
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    <div className="mt-2 pt-1.5 border-t border-[#1C2534] flex items-center justify-between text-[10px] text-[#94A0AE]">
+                                      <span>
+                                        Origem: <strong className="text-[#E8EDF2]">{sub.originApiId}</strong> → Destino: <strong className="text-[#E8EDF2]">{sub.targetApiId}</strong>
+                                      </span>
+                                      <span className="font-mono">Latência: ~{sub.avgLatencyMs}ms</span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -1423,54 +1551,90 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
             </div>
           ) : (
             /* ================================================================= */
-            /* LISTA EM CARDS */
+            /* LISTA EM CARDS (HIERÁRQUICA COM SUB-REQUESTS) */
             /* ================================================================= */
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {effectiveIntegrations.map((integ) => (
-                <div
-                  key={integ.id}
-                  className="p-4 rounded-xl bg-[#111722] border border-[#222E40] hover:border-[#2C3B52] transition-colors space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-white text-xs truncate">{integ.name}</span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                        integ.mode === 'MOCKED'
-                          ? 'bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40'
-                          : 'bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40'
-                      }`}
-                    >
-                      {integ.mode === 'MOCKED' ? 'MOCK INTERCEPTADO' : 'CHAMADA REAL'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 font-mono text-xs bg-[#0B0F15] p-2 rounded-lg border border-[#1A2332]">
-                    <HttpMethodBadge method={integ.method} />
-                    <span className="text-[#C9D1D9] truncate font-medium">{integ.endpoint}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1 text-[11px] text-[#94A0AE]">
-                    <div className="flex items-center gap-1.5 truncate">
-                      <span>Destino:</span>
-                      <span className="font-semibold text-white">{integ.targetApiId || 'API Pagamento'}</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {primaryIntegrations.map((integ) => {
+                const subRequests = subRequestMap[integ.id] || [];
+                return (
+                  <div
+                    key={integ.id}
+                    className="p-4 rounded-xl bg-[#111722] border border-[#222E40] hover:border-[#2C3B52] transition-colors space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-white text-xs truncate">{integ.name}</span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          integ.mode === 'MOCKED'
+                            ? 'bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40'
+                            : integ.propagateScenarioId
+                            ? 'bg-[#291804] text-[#FBBF24] border border-[#F59E0B]/40'
+                            : 'bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40'
+                        }`}
+                      >
+                        {integ.mode === 'MOCKED'
+                          ? 'MOCK INTERCEPTADO'
+                          : integ.propagateScenarioId
+                          ? 'REPASSA CENÁRIO'
+                          : 'CHAMADA REAL'}
+                      </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenMatchInspectorWithContext(
-                          currentScenario.id,
-                          integ.targetApiId || integ.id
-                        )
-                      }
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#FF9F3D] hover:text-[#FFB266] cursor-pointer"
-                    >
-                      <Sliders className="w-3 h-3" />
-                      <span>Testar no Inspector</span>
-                    </button>
+                    <div className="flex items-center gap-2 font-mono text-xs bg-[#0B0F15] p-2 rounded-lg border border-[#1A2332]">
+                      <HttpMethodBadge method={integ.method} />
+                      <span className="text-[#C9D1D9] truncate font-medium">{integ.endpoint}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 text-[11px] text-[#94A0AE]">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span>Destino:</span>
+                        <span className="font-semibold text-white">{integ.targetApiId || 'API'}</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenMatchInspectorWithContext(
+                            currentScenario.id,
+                            integ.targetApiId || integ.id
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#FF9F3D] hover:text-[#FFB266] cursor-pointer"
+                      >
+                        <Sliders className="w-3 h-3" />
+                        <span>Testar no Inspector</span>
+                      </button>
+                    </div>
+
+                    {/* Sub-requests Downstream inside Card */}
+                    {subRequests.length > 0 && (
+                      <div className="mt-3 pt-3 border-t border-[#1F2A3A] space-y-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#FBBF24]">
+                          <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00]" />
+                          <span>Sub-requests Downstream ({subRequests.length})</span>
+                        </div>
+
+                        <div className="space-y-1.5 pl-3 border-l-2 border-[#FF7A00]/40">
+                          {subRequests.map((sub) => (
+                            <div
+                              key={sub.id}
+                              className="p-2 rounded-lg bg-[#0C121B] border border-[#1F2C3F] flex items-center justify-between text-xs"
+                            >
+                              <div className="flex items-center gap-2 font-mono">
+                                <HttpMethodBadge method={sub.method} />
+                                <span className="text-white font-medium">{sub.endpoint}</span>
+                              </div>
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40">
+                                {sub.directMockId || 'MOCK'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1565,21 +1729,54 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              {scenarioHistory.map((item) => (
-                <div
-                  key={item.id}
-                  className="p-3 rounded-xl bg-[#111722] border border-[#222E40] flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-3 font-mono">
-                    <HttpMethodBadge method={item.method} />
-                    <span className="font-bold text-white">{item.endpoint}</span>
-                    <span className="text-[#94A0AE]">Status: {item.httpStatus}</span>
+              {scenarioHistory.map((item) => {
+                const isMocked =
+                  item.executionMode === 'MOCKED' ||
+                  item.matchingResult === 'MATCHED' ||
+                  Boolean(item.selectedMockId);
+                const isSubRequest =
+                  item.endpoint === '/v1/adquirente/autorizar' ||
+                  item.originApiId === 'api_pagamento' ||
+                  item.integrationId === 'int_adquirente';
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs transition-all ${
+                      isSubRequest
+                        ? 'bg-[#15130A] border-[#F59E0B]/40 shadow-sm'
+                        : 'bg-[#111722] border-[#222E40]'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5 font-mono">
+                      {isSubRequest && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40">
+                          <CornerDownRight className="w-3 h-3" />
+                          SUB-REQUEST
+                        </span>
+                      )}
+                      <HttpMethodBadge method={item.method} />
+                      <span className="font-bold text-white">{item.endpoint}</span>
+                      {isMocked ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40">
+                          <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                          MOCKADO {item.selectedMockId ? `(${item.selectedMockId})` : ''}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40">
+                          <Globe className="w-3 h-3 text-[#60A5FA]" />
+                          API REAL
+                        </span>
+                      )}
+                      <span className="text-[#94A0AE]">HTTP {item.httpStatus}</span>
+                      <span className="text-[#94A0AE]">{item.durationMs}ms</span>
+                    </div>
+                    <div className="text-[#94A0AE] font-mono text-[11px]">
+                      {item.timestamp ? new Date(item.timestamp).toLocaleString('pt-BR') : '-'}
+                    </div>
                   </div>
-                  <div className="text-[#94A0AE] font-mono">
-                    {item.timestamp ? new Date(item.timestamp).toLocaleString('pt-BR') : '-'}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  CornerDownRight,
   FileCode2,
   Globe,
   History,
@@ -302,6 +303,10 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                     item.executionMode === 'REAL_CALL' ||
                     item.matchingResult === 'REAL_CALL' ||
                     (!isMocked && item.executionMode !== 'INBOUND_ENTRY');
+                  const isSubRequest =
+                    item.endpoint === '/v1/adquirente/autorizar' ||
+                    item.originApiId === 'api_pagamento' ||
+                    item.integrationId === 'int_adquirente';
 
                   return (
                     <tr
@@ -317,28 +322,40 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         {item.formattedTimestamp || new Date(item.timestamp).toLocaleString('pt-BR')}
                       </td>
                       <td className="py-3 px-2">
-                        {isMocked ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
-                            <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
-                            MOCKADO
-                          </span>
-                        ) : isReal ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
-                            <Globe className="w-3 h-3 text-[#60A5FA]" />
-                            API REAL
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
-                            <ArrowRight className="w-3 h-3 text-[#C084FC]" />
-                            ENTRADA
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1">
+                          {isMocked ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
+                              <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                              MOCKADO
+                            </span>
+                          ) : isReal ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                              <Globe className="w-3 h-3 text-[#60A5FA]" />
+                              API REAL
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
+                              <ArrowRight className="w-3 h-3 text-[#C084FC]" />
+                              ENTRADA
+                            </span>
+                          )}
+                          {isSubRequest && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
+                              SUB-REQ
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-2">
                         <HttpMethodBadge method={item.method} />
                       </td>
-                      <td className="py-3 px-2 text-white font-medium truncate max-w-[150px] font-mono text-[11px]">
-                        {item.endpoint}
+                      <td className="py-3 px-2 text-white font-medium truncate max-w-[170px] font-mono text-[11px]">
+                        <div className="flex items-center gap-1.5">
+                          {isSubRequest && (
+                            <CornerDownRight className="w-3 h-3 text-[#FF7A00] shrink-0" />
+                          )}
+                          <span className="truncate">{item.endpoint}</span>
+                        </div>
                       </td>
                       <td className="py-3 px-2">
                         <HttpStatusBadge status={item.httpStatus} />
@@ -528,6 +545,18 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                   </span>
                 </div>
               </div>
+
+              {(activeRecord.originApiId === 'api_pagamento' || activeRecord.endpoint === '/v1/adquirente/autorizar') && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 flex items-center justify-between text-[11px] text-[#FBBF24]">
+                  <div className="flex items-center gap-1.5">
+                    <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00]" />
+                    <span className="font-semibold">Sub-request Downstream (Nível 2)</span>
+                  </div>
+                  <span className="font-mono text-[10px] text-[#C4CDD8]">
+                    Origem: Gateway (:8082)
+                  </span>
+                </div>
+              )}
 
               <div className="pt-1.5 border-t border-[#222C3B] flex items-center gap-2">
                 <span className="text-[#9BA6B5]">Mock:</span>

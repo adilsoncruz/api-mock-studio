@@ -1059,6 +1059,17 @@ export function registerStudioRoutes(app: express.Express): void {
           ? body.responseBody
           : JSON.stringify(body.responseBody ?? {}, null, 2);
 
+      const rawEp = body.endpoint || body.path || '/pedidos';
+      const matchedInteg = scenario?.integrations?.find(
+        (i) => i.method === (body.method || 'POST') && (i.endpoint === rawEp || rawEp.startsWith(i.endpoint))
+      );
+
+      const derivedOrigin = body.originApiId || (matchedInteg ? matchedInteg.originApiId : '');
+      const derivedTarget = body.targetApiId || (matchedInteg ? matchedInteg.targetApiId : '');
+      const derivedLabel =
+        body.integrationShortLabel ||
+        (matchedInteg ? matchedInteg.name : (mode === 'INBOUND_ENTRY' ? 'Entrada (API em teste)' : 'Chamada Real (Propagado)'));
+
       const item: StudioRequestHistoryItem = {
         id: `req_${crypto.randomUUID().slice(0, 8)}`,
         executionId: body.executionId || `exec_${crypto.randomUUID().slice(0, 8)}`,
@@ -1068,17 +1079,15 @@ export function registerStudioRoutes(app: express.Express): void {
         formattedTimestamp: new Date().toLocaleString('pt-BR'),
         projectId: body.projectId || scenario?.projectId || '',
         scenarioId,
-        integrationId: body.integrationId || (mode === 'INBOUND_ENTRY' ? 'inbound_entry' : 'int_real_call'),
-        integrationShortLabel:
-          body.integrationShortLabel ||
-          (mode === 'INBOUND_ENTRY' ? 'Entrada (API em teste)' : 'Chamada Real (Propagado)'),
+        integrationId: body.integrationId || (matchedInteg ? matchedInteg.id : (mode === 'INBOUND_ENTRY' ? 'inbound_entry' : 'int_real_call')),
+        integrationShortLabel: derivedLabel,
         integrationFullLabel:
           body.integrationFullLabel ||
           (mode === 'INBOUND_ENTRY' ? 'Entrada → API em Teste' : `API → ${body.host || 'Serviço Real'}`),
-        originApiId: body.originApiId || '',
-        targetApiId: body.targetApiId || '',
+        originApiId: derivedOrigin,
+        targetApiId: derivedTarget,
         method: (body.method || 'POST') as StudioRequestHistoryItem['method'],
-        endpoint: body.endpoint || body.path || '/pedidos',
+        endpoint: rawEp,
         httpStatus: Number(body.httpStatus ?? 200),
         durationMs: Number(body.durationMs ?? 120),
         responseSizeBytes: Buffer.byteLength(responseBodyStr, 'utf-8'),
