@@ -51,6 +51,7 @@ import type {
   StudioProject,
   StudioRequestHistoryItem,
   StudioScenario,
+  ScenarioIntegrationConfig,
 } from '../types';
 import {
   CopyableIdChip,

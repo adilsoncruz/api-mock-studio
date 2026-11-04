@@ -9,28 +9,26 @@ interface MonorepoExplorerOrganismProps {
 
 const FILTER_GROUPS: Array<{ id: MonorepoFilterGroup; label: string }> = [
   { id: 'ALL', label: 'Todos' },
+  { id: 'PROXY', label: 'proxy/ (Mock Proxy)' },
+  { id: 'TOOL', label: 'tool/ (Studio Control Plane)' },
   { id: 'GO_API', label: 'api/ (Go Engine)' },
-  { id: 'KOTLIN_SPRING', label: 'sdks/kotlin-spring/' },
-  { id: 'JAVA_SPRING', label: 'sdks/java-spring/' },
-  { id: 'GO_SDK', label: 'sdks/go-http/' },
-  { id: 'NODE_RESTIFY', label: 'sdks/node-restify/' },
+  { id: 'EXAMPLES', label: 'examples/ (Demos)' },
 ];
 
 export const MonorepoExplorerOrganism: React.FC<MonorepoExplorerOrganismProps> = ({ files }) => {
   const [filterGroup, setFilterGroup] = useState<MonorepoFilterGroup>('ALL');
   const [selectedFilePath, setSelectedFilePath] = useState<string>(
-    'api/internal/engine/resolver.go'
+    'proxy/cmd/mock-proxy/main.go'
   );
   const [fileContent, setFileContent] = useState<string>('');
   const [fileSaving, setFileSaving] = useState<boolean>(false);
 
   const filteredFiles = useMemo(() => {
     return files.filter((f) => {
+      if (filterGroup === 'PROXY') return f.path.startsWith('proxy/');
+      if (filterGroup === 'TOOL') return f.path.startsWith('tool/');
       if (filterGroup === 'GO_API') return f.path.startsWith('api/');
-      if (filterGroup === 'KOTLIN_SPRING') return f.path.startsWith('sdks/kotlin-spring/');
-      if (filterGroup === 'JAVA_SPRING') return f.path.startsWith('sdks/java-spring/');
-      if (filterGroup === 'GO_SDK') return f.path.startsWith('sdks/go-http/');
-      if (filterGroup === 'NODE_RESTIFY') return f.path.startsWith('sdks/node-restify/');
+      if (filterGroup === 'EXAMPLES') return f.path.startsWith('examples/');
       return true;
     });
   }, [files, filterGroup]);
@@ -75,8 +73,8 @@ export const MonorepoExplorerOrganism: React.FC<MonorepoExplorerOrganismProps> =
         <div className="flex items-center gap-2 text-xs font-mono font-semibold text-slate-200">
           <FolderGit2 className="w-4 h-4 text-blue-400" />
           <span>
-            5. Código-Fonte dos Módulos na Raiz do Projeto (<code>api/</code> • <code>sdks/</code> •{' '}
-            <code>tool/</code>)
+            5. Código-Fonte dos Módulos na Raiz do Projeto (<code>proxy/</code> • <code>tool/</code> •{' '}
+            <code>api/</code> • <code>examples/</code>)
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">

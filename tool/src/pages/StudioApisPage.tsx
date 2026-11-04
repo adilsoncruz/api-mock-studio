@@ -537,10 +537,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
           item.name.toLowerCase().includes(search.toLowerCase()) ||
           item.baseUrl.toLowerCase().includes(search.toLowerCase());
         const matchesStatus =
-          statusFilter === 'ALL' ||
-          item.status === statusFilter ||
-          (statusFilter === 'Aguardando Tráfego' &&
-            (item.status === 'Em Onboarding' || item.status === 'Pendente'));
+          statusFilter === 'ALL' || item.status === statusFilter;
         return matchesProject && matchesSearch && matchesStatus;
       });
   }, [

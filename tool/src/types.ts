@@ -483,11 +483,10 @@ export type SdkLanguage = 'KOTLIN' | 'JAVA' | 'GO' | 'NODE' | 'PYTHON';
 
 export type MonorepoFilterGroup =
   | 'ALL'
+  | 'PROXY'
+  | 'TOOL'
   | 'GO_API'
-  | 'KOTLIN_SPRING'
-  | 'JAVA_SPRING'
-  | 'GO_SDK'
-  | 'NODE_RESTIFY';
+  | 'EXAMPLES';
 
 export interface RuleRow {
   key: string;

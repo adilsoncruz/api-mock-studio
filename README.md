@@ -4,124 +4,177 @@ Plataforma corporativa de **Mocking Orientado a Cenários (Scenario-Driven API M
 
 ---
 
-## Visão Geral
+## Visão Geral & Arquitetura Zero-SDK
 
-Em ambientes de microsserviços complexos, testar fluxos de ponta a ponta (como aprovação de PIX, antifraude, cálculo de frete ou falhas intermitentes de parceiros) costuma ser frágil devido à instabilidade de ambientes de terceiros e massa de dados compartilhada.
-
-A **Scenario Mocking Platform** resolve esse problema sem exigir alterações nas URLs de integração dos serviços:
-1. **Propagação de Contexto Inbound (`x-mock-scenario-id`)**: A requisição de entrada recebe o cabeçalho indicando qual cenário de teste está ativo.
-2. **Interceptação Outbound Transparente via SDK**: Em cada chamada HTTP que a API faz para serviços externos ou internos, o SDK intercepta a requisição e consulta o motor de resolução (`/resolve`).
-3. **Decisão Inteligente (`MOCKED` vs `REAL_PASSTHROUGH`)**:
-   - Se houver um mock correspondente no cenário ativo (avaliado por Host, Método, Path, Headers, Query Params e JSONPath no Body), o SDK retorna a resposta simulada imediatamente (com interpolação dinâmica de variáveis).
-   - Caso contrário, a chamada segue normalmente para o serviço real de destino (`REAL_PASSTHROUGH`).
-4. **Rastreabilidade Completa (Execution History)**: Cada requisição de entrada e todas as integrações de saída (mockadas ou reais) são registradas na telemetria de execução para auditoria e depuração visual.
-
----
-
-## Estrutura do Repositório (Monorepo)
-
-```text
-├── README.md                        # Documentação geral da plataforma
-├── package.json                     # Scripts unificados de desenvolvimento, build e testes
-├── tool/                            # Web Studio & Control Plane (React 19 + Vite + Express + MongoDB)
-│   ├── README.md                    # Documentação detalhada do App Web (Studio)
-│   ├── server.ts                    # Servidor Express + API Studio + Proxy para Go Engine
-│   ├── studioApi.ts                 # Rotas de Projetos, Catálogo de APIs, Cenários, Execuções e Auth
-│   └── src/                         # Interface visual (Dashboard, Cenários, Mocks, Simulator, Ctrl+K)
-├── api/                             # Motor de Resolução de Alta Performance em Go (Go 1.22)
-│   ├── README.md                    # Documentação da API Go e algoritmos de resolução
-│   ├── Dockerfile                   # Build multi-stage para produção (Alpine + non-root)
-│   ├── docker-compose.yml           # Stack containerizada (Go API + DynamoDB Local + Redis)
-│   ├── cmd/server/                  # Entrypoint HTTP e testes E2E
-│   └── internal/                    # Domínio, Resolver determinístico, Direct Engine e DynamoDB
-├── sdks/                            # SDKs de Interceptação Inbound/Outbound
-│   ├── README.md                    # Guia arquitetural dos SDKs
-│   ├── node-restify/                # SDK para Node.js / Restify / Express + Fetch/HTTP
-│   ├── go-http/                     # SDK para Go (Middleware + http.RoundTripper)
-│   ├── kotlin-spring/               # SDK para Kotlin / Spring Boot 3 (RestClient + WebClient)
-│   └── java-spring/                 # SDK para Java 17+ / Spring Boot (RestTemplate + Feign)
-└── examples/                        # Projetos de exemplo consumindo os SDKs com testes integrados
-    ├── node-checkout-api/           # Exemplo Node.js + testes automatizados
-    ├── go-order-api/                # Exemplo Go + testes automatizados
-    ├── kotlin-spring-payment-api/   # Exemplo Kotlin Spring Boot + testes JUnit 5
-    └── java-spring-shipping-api/    # Exemplo Java Spring Boot + testes JUnit 5
-```
-
----
-
-## Arquitetura do Fluxo de Execução
+A plataforma adota uma abordagem **Zero-SDK via Mock Proxy**: nenhuma biblioteca proprietária precisa ser instalada ou compilada nos seus microsserviços. Qualquer linguagem ou framework (Node.js, Go, Python, Java, C#, PHP, etc.) integra-se imediatamente através do protocolo padrão de proxy HTTP (`HTTP_PROXY`).
 
 ```text
 [Cliente / Teste E2E]
        │
-       │ 1. POST /checkout (Header: x-mock-scenario-id: scn_checkout_pix)
+       │ 1. POST /checkout (Headers: X-Scenario-Id: cenario_compra, X-Trace-Id: trace-123)
        ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ Microsserviço da Aplicação + Scenario Mock SDK                  │
-│                                                                 │
-│  • Filtro Inbound captura x-mock-scenario-id e request inicial  │
-│  • Fluxo de negócio chama API de Pagamentos e API de Antifraude │
-│  • Interceptor Outbound consulta POST /resolve no Mock Engine   │
-│    ├─ Match encontrado  ──► Retorna Mock (201 Created PIX)      │
-│    └─ Sem match (Miss)  ──► Segue chamada HTTP Real             │
-│  • Ao finalizar, envia telemetria completa para /executions     │
-└─────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────┐
+│ Microsserviço de Checkout (Qualquer Linguagem / Runtime)               │
+│ Configurado com: HTTP_PROXY=http://localhost:8085                     │
+│                                                                        │
+│ • Chamada 1: GET http://localhost:8083/v1/estoque/PROD_1 (Sem Mock)    │
+│ • Chamada 2: POST http://localhost:8084/v1/antifraude (Com Mock)       │
+│ • Chamada 3: POST http://localhost:8082/v1/pagamentos (API Real)       │
+└────────────────────────────────────────────────────────────────────────┘
+       │
+       ▼ (Roteado via HTTP_PROXY)
+┌────────────────────────────────────────────────────────────────────────┐
+│ Mock Proxy em Go (:8085 Egress / :8090 Ingress)                        │
+│                                                                        │
+│ • Extrai ou gera X-Trace-Id automaticamente                            │
+│ • Motor em memória sincronizado com Control Plane (/api/proxy/mocks)   │
+│ • Chamada com Mock ──► Retorna Mock imediatamente (MOCKED)             │
+│ • Chamada sem Mock ──► Encaminha ao destino real (REAL_CALL)           │
+│ • Telemetria assíncrona ──► Envia rastreamento para o MongoDB          │
+└────────────────────────────────────────────────────────────────────────┘
        │                                          │
-       ▼ 2. POST /resolve                         ▼ 3. POST /api/studio/executions
+       ▼ (Encaminhamento Real)                    ▼ (Telemetria Assíncrona)
 ┌──────────────────────────────┐         ┌────────────────────────────────┐
-│ Go Mock Engine (:8080)       │         │ Web Studio & Control Plane     │
-│ • Specificity & Priority     │         │ • Catálogo de APIs e Projetos  │
-│ • JSONPath Body Matching     │         │ • Gestão de Cenários e Mocks   │
-│ • Dynamic Interpolation      │         │ • Histórico de Execuções       │
+│ Serviços Reais de Destino    │         │ Web Studio & Control Plane     │
+│ • Estoque (:8083)            │         │ • Dashboard & Catálogo de APIs │
+│ • Gateway de Pagamento(:8082)│         │ • Gestão de Cenários e Mocks   │
+│   ↳ Sub-req Adquirente(:8086)│         │ • Histórico com Tracing e Host │
 └──────────────────────────────┘         └────────────────────────────────┘
+```
+
+---
+
+## Principais Recursos
+
+1. **Zero-SDK (Transparência Total):**
+   - Suporte a qualquer stack através de variáveis de ambiente (`HTTP_PROXY=http://localhost:8085`).
+   - Modo **Egress (Forward Proxy na porta :8085)** e modo **Ingress (Reverse Proxy na porta :8090)**.
+
+2. **Rastreabilidade Ponta a Ponta com Isolamento de Concorrência (`X-Trace-Id`):**
+   - Header de correlação padronizado `X-Trace-Id` com auto-geração caso o chamador não forneça.
+   - Preservação do contexto de trace em chamadas multi-hop e sub-requests downstream (ex: Gateway chamando Adquirente).
+
+3. **Histórico Agrupado por Fluxos de Trace:**
+   - Visualização por **Fluxos de Trace** ou **Lista Plana**.
+   - Cards compactados por padrão exibindo apenas a requisição de origem, com expansão sob demanda para auditoria completa.
+   - Painel lateral de detalhes com abertura sob demanda e paginação real por página (5, 10, 20, 50 itens).
+   - Exibição do **Host Real de Destino** nas chamadas que seguiram para serviços reais (ex: `[localhost:8083]`, `[localhost:8082]`).
+
+4. **Sincronização em Tempo Real:**
+   - O Mock Proxy mantém cache local em memória e consulta periodicamente `/api/proxy/mocks` no Control Plane para refletir alterações instantaneamente sem reiniciar os serviços.
+
+---
+
+## Estrutura do Repositório
+
+```text
+├── README.md                           # Documentação geral da plataforma
+├── package.json                        # Scripts unificados de build e execução
+├── proxy/                              # Mock Proxy de Alta Performance em Go (Zero-SDK)
+│   ├── cmd/mock-proxy/                 # Entrypoint do proxy
+│   ├── configs/config.yaml             # Configurações de portas (:8085 / :8090) e sync
+│   └── internal/
+│       ├── context/                    # Resolução de cenário e injeção de X-Trace-Id
+│       ├── engine/                     # Motor de matching e cache de mocks em memória
+│       ├── recorder/                   # Fila assíncrona de telemetria para o Control Plane
+│       └── server/                     # Handlers Egress (Forward HTTP/CONNECT) e Ingress
+├── tool/                               # Web Studio & Control Plane (React 19 + Express + MongoDB)
+│   ├── server.ts                       # Servidor Express + Vite SSR/Dev
+│   ├── studioApi.ts                    # Endpoints REST (Projetos, Mocks, Cenários, Histórico)
+│   ├── db.ts                           # Conexão e coleções MongoDB
+│   └── src/                            # Interface visual (Dashboard, Cenários, Mocks, Histórico)
+├── api/                                # Motor de Resolução Standalone em Go (Legacy/Direct)
+│   ├── cmd/server/                     # Servidor HTTP do motor de regras
+│   └── internal/                       # Algoritmos de especificidade e matching
+└── examples/                           # Projetos de demonstração e validação ponta a ponta
+    ├── multi-hop-scenario-demo/        # Demonstração completa multi-hop em Go (Checkout, Estoque, Antifraude, Pagamento)
+    └── mock-proxy-demos/
+        ├── node-express/               # Consumidor Node.js Express via HTTP_PROXY
+        └── python-fastapi/             # Consumidor Python FastAPI via HTTP_PROXY
 ```
 
 ---
 
 ## Como Executar Rapidamente
 
-### 1. Iniciar o Web Studio App (Frontend + Backend Control Plane)
+### 1. Pré-requisitos
+- Node.js 20+ e npm
+- Go 1.22+
+- MongoDB rodando localmente na porta padrão (`localhost:27017`):
+  ```bash
+  # Iniciar MongoDB via Docker (se não tiver instalado localmente)
+  docker run -d -p 27017:27017 --name mongo-mock-studio mongo:7
+  ```
 
+### 2. Iniciar o Web Studio (Control Plane)
 ```bash
 # Instalar dependências
 npm install
 
-# Iniciar em modo desenvolvimento na porta 3000
-npm run dev
+# Iniciar Control Plane na porta 3001
+PORT=3001 npm run dev
 ```
-Acesse `http://localhost:3000`.
+Acesse a interface em **http://localhost:3001**.
 
-### 2. Executar a API Go via Docker
-
+### 3. Iniciar o Mock Proxy
+Em outro terminal:
 ```bash
-cd api
-
-# Subir apenas a API Go
-docker build -t scenario-mock-api:latest .
-docker run -p 8080:8080 scenario-mock-api:latest
-
-# Ou subir a stack completa (API Go + DynamoDB Local + Redis)
-docker compose up --build
+cd proxy
+go build -o bin/mock-proxy ./cmd/mock-proxy
+./bin/mock-proxy -config configs/config.yaml
 ```
+O proxy iniciará:
+- **Egress Forward Proxy:** `http://localhost:8085` (utilizado por `HTTP_PROXY`)
+- **Ingress Reverse Proxy:** `http://localhost:8090`
 
-### 3. Executar os Testes Automatizados
-
+### 4. Executar a Demonstração Multi-Hop
+Em um terceiro terminal:
 ```bash
-# Testes do SDK Node.js e projeto de exemplo (node-checkout-api)
-npm test
-
-# Testes unitários e E2E da API Go (requer Go 1.22+ ou via Docker build)
-cd api && go test -v ./...
+go run examples/multi-hop-scenario-demo/main.go
 ```
+Serviços iniciados:
+- **Checkout Orchestrator:** `:3000`
+- **Estoque (API Real):** `:8083`
+- **Gateway de Pagamento (API Real que repassa cenário):** `:8082`
 
 ---
 
-## Documentação por Módulo
+## Testando o Fluxo de Ponta a Ponta
 
-- **[Web Studio App (`/tool/README.md`)](./tool/README.md)**: Interface visual, Projetos & Catálogo de APIs, Busca Global (`Ctrl+K`), Histórico de Execuções, variáveis de ambiente e coleções do MongoDB.
-- **[Go Mock Engine API (`/api/README.md`)](./api/README.md)**: Endpoints REST, algoritmo de pontuação de especificidade, interpolação dinâmica e Docker.
-- **[SDKs de Integração (`/sdks/README.md`)](./sdks/README.md)**: Como instrumentar microsserviços em Node.js, Go, Kotlin e Java.
-  - [SDK Node.js / Restify / Express](./sdks/node-restify/README.md)
-  - [SDK Go `net/http`](./sdks/go-http/README.md)
-  - [SDK Kotlin / Spring Boot](./sdks/kotlin-spring/README.md)
-  - [SDK Java / Spring Boot](./sdks/java-spring/README.md)
+Execute requisições de checkout passando o cenário e traces personalizados:
+
+```bash
+# Execução 1 com Trace Id explícito
+curl -X POST http://localhost:3000/checkout \
+  -H "Content-Type: application/json" \
+  -H "X-Scenario-Id: cenario_compra_completa" \
+  -H "X-Trace-Id: trace-checkout-001" \
+  -d '{"orderId":"101","amount":2500,"customer":"Maria"}'
+
+# Execução 2 simultânea / concorrente
+curl -X POST http://localhost:3000/checkout \
+  -H "Content-Type: application/json" \
+  -H "X-Scenario-Id: cenario_compra_completa" \
+  -H "X-Trace-Id: trace-checkout-002" \
+  -d '{"orderId":"102","amount":4200,"customer":"João"}'
+
+# Teste sem header (o proxy gera o trace automaticamente)
+curl -i -X POST http://localhost:8085/v1/antifraude/analisar \
+  -H "Host: localhost:8084" \
+  -H "Content-Type: application/json" \
+  -H "X-Scenario-Id: cenario_compra_completa" \
+  -d '{"cpf":"123.456.789-00"}'
+```
+
+### Conferindo na Interface Web:
+Abra **http://localhost:3001/history**:
+- Cada execução aparece como um card de fluxo independente agrupado pelo seu `X-Trace-Id`.
+- As chamadas reais exibem o host de destino (`[localhost:8083]`, `[localhost:8082]`).
+- A sub-request da Adquirente (`POST /v1/adquirente/autorizar`) aparece vinculada hierarquicamente ao Gateway de Pagamento.
+- Clique em **Ver todas (4)** para expandir o fluxo e em **Detalhes →** para inspecionar headers, bodies e matching.
+
+---
+
+## Licença
+
+MIT License.

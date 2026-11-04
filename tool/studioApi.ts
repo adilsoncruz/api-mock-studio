@@ -1,6 +1,8 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import type {
+  ApiHealthDiagnostic,
+  ApiHealthMonitorResponse,
   EvaluatedConditionDetail,
   EvaluatedMockCandidate,
   HttpMethod,
@@ -737,7 +739,7 @@ export function registerStudioRoutes(app: express.Express): void {
           createdBy: 'Adilson Cruz',
         };
         await getProjectsCol().insertOne(defaultProj);
-        projects = [defaultProj];
+        projects = [defaultProj as any];
       }
 
       if (apis.length === 0) {
@@ -810,7 +812,7 @@ export function registerStudioRoutes(app: express.Express): void {
           },
         ];
         await getApisCol().insertMany(seedApis);
-        apis = seedApis;
+        apis = seedApis as any;
       }
 
       res.json({
@@ -1232,7 +1234,7 @@ export function registerStudioRoutes(app: express.Express): void {
           (mode === 'INBOUND_ENTRY' ? 'Entrada → API em Teste' : `API → ${body.host || 'Serviço Real'}`),
         originApiId: derivedOrigin,
         parentEndpoint: (body as any).parentEndpoint || reqHeaders['X-Parent-Endpoint'] || reqHeaders['x-parent-endpoint'],
-        host: body.host || reqHeaders['Host'] || reqHeaders['host'] || (matchedInteg ? matchedInteg.host : undefined),
+        host: body.host || reqHeaders['Host'] || reqHeaders['host'] || (matchedInteg as any)?.host,
         targetApiId: derivedTarget,
         method: (body.method || 'POST') as StudioRequestHistoryItem['method'],
         endpoint: rawEp,
