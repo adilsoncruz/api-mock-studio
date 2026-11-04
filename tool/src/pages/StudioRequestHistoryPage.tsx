@@ -16,7 +16,6 @@ import {
   Globe,
   History,
   Layers,
-  MoreVertical,
   Search,
   SlidersHorizontal,
   X,
@@ -210,6 +209,26 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
     return pages;
   }, [currentPage, totalPages]);
 
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+      traceIdFilter.trim() ||
+      projectFilter !== 'ALL' ||
+      scenarioFilter !== 'ALL' ||
+      integrationFilter !== 'ALL' ||
+      methodFilter !== 'ALL' ||
+      statusFilter !== 'ALL'
+  );
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setTraceIdFilter('');
+    setProjectFilter('ALL');
+    setScenarioFilter('ALL');
+    setIntegrationFilter('ALL');
+    setMethodFilter('ALL');
+    setStatusFilter('ALL');
+  };
+
   return (
     <div className="space-y-4">
       {/* Page Header */}
@@ -263,155 +282,178 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
         </div>
       </div>
 
-      {/* Top Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 text-[12px]">
+      {/* Organized Filter Toolbar */}
+      <div className="rounded-xl bg-[#11161F] border border-[#202937] p-3 space-y-2.5 shadow-sm">
+        {/* Row 1: Search & Tracing */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Projeto */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#9BA6B5]">Projeto</span>
-            <div className="relative">
-              <select
-                value={projectFilter}
-                onChange={(e) => setProjectFilter(e.target.value)}
-                aria-label="Filtrar por projeto"
-                className="appearance-none pl-3 pr-7 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-white font-medium outline-none cursor-pointer"
-              >
-                <option value="ALL">Todos</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Cenário */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#9BA6B5]">Cenário</span>
-            <div className="relative">
-              <select
-                value={scenarioFilter}
-                onChange={(e) => setScenarioFilter(e.target.value)}
-                aria-label="Filtrar por cenário"
-                className="appearance-none pl-3 pr-7 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-white font-medium outline-none cursor-pointer"
-              >
-                <option value="ALL">Todos</option>
-                {scenarios.map((sc) => (
-                  <option key={sc.id} value={sc.id}>
-                    {sc.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Integração */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#9BA6B5]">Integração</span>
-            <div className="relative">
-              <select
-                value={integrationFilter}
-                onChange={(e) => setIntegrationFilter(e.target.value)}
-                aria-label="Filtrar por integração"
-                className="appearance-none pl-3 pr-7 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-white font-medium outline-none cursor-pointer"
-              >
-                <option value="ALL">Todas</option>
-                <option value="E-com → Cliente">E-com → Cliente</option>
-                <option value="Cliente">Cliente</option>
-                <option value="Pagamento">Pagamento</option>
-                <option value="Pedido">Pedido</option>
-                <option value="Catálogo">Catálogo</option>
-                <option value="Entrega">Entrega</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Método */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#9BA6B5]">Método</span>
-            <div className="relative">
-              <select
-                value={methodFilter}
-                onChange={(e) => setMethodFilter(e.target.value)}
-                aria-label="Filtrar por método"
-                className="appearance-none pl-3 pr-7 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-white font-medium outline-none cursor-pointer"
-              >
-                <option value="ALL">Todos</option>
-                <option value="POST">POST</option>
-                <option value="GET">GET</option>
-                <option value="PUT">PUT</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Status */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#9BA6B5]">Status</span>
-            <div className="relative">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filtrar por status"
-                className="appearance-none pl-3 pr-7 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-white font-medium outline-none cursor-pointer"
-              >
-                <option value="ALL">Todos</option>
-                <option value="200">200</option>
-                <option value="201">201</option>
-                <option value="404">404</option>
-                <option value="422">422</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
-
-          {/* Trace ID Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#9BA6B5]">Trace ID</span>
-            <div className="relative w-[140px]">
-              <input
-                type="text"
-                value={traceIdFilter}
-                onChange={(e) => setTraceIdFilter(e.target.value)}
-                placeholder="trace-..."
-                className="w-full px-2.5 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] focus:border-[#FF7A00] text-white placeholder-[#64748B] text-xs font-mono outline-none"
-              />
-              {traceIdFilter && (
-                <button
-                  type="button"
-                  onClick={() => setTraceIdFilter('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-[#9BA6B5] hover:text-white"
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Search + Menu */}
-        <div className="flex items-center gap-2">
-          <div className="relative w-[180px]">
+          {/* Main Search */}
+          <div className="relative flex-1 min-w-[260px]">
             <Search className="w-3.5 h-3.5 text-[#8E9BAE] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar endpoint, mock..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] focus:border-[#FF7A00] text-white placeholder-[#8E9BAE] outline-none text-xs"
+              placeholder="Buscar por endpoint, mock, cenário..."
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#0D1117] border border-[#242E3D] focus:border-[#FF7A00] text-white placeholder-[#64748B] outline-none text-xs transition-colors"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8E9BAE] hover:text-white text-xs"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          <button
-            type="button"
-            className="w-8 h-8 rounded-[8px] bg-[#11161F] border border-[#242E3D] flex items-center justify-center text-[#8E9BAE] hover:text-white"
-          >
-            <MoreVertical className="w-4 h-4" />
-          </button>
+          {/* Trace ID Filter */}
+          <div className="relative w-full sm:w-[260px]">
+            <GitBranch className="w-3.5 h-3.5 text-[#FF7A00] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={traceIdFilter}
+              onChange={(e) => setTraceIdFilter(e.target.value)}
+              placeholder="Filtrar por Trace ID..."
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#0D1117] border border-[#242E3D] focus:border-[#FF7A00] text-white placeholder-[#64748B] text-xs font-mono outline-none transition-colors"
+            />
+            {traceIdFilter && (
+              <button
+                type="button"
+                onClick={() => setTraceIdFilter('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8E9BAE] hover:text-white text-xs"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Clear Filters Button */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#F87171] hover:text-white bg-[#450A0A]/40 hover:bg-[#450A0A] border border-[#EF4444]/40 transition-colors whitespace-nowrap"
+              title="Limpar todos os filtros ativos"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Limpar filtros</span>
+            </button>
+          )}
+        </div>
+
+        {/* Row 2: Categorical Selectors */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#1C2432] text-xs">
+          <div className="flex items-center gap-1.5 text-[#8E9BAE] mr-1 text-[11px] uppercase tracking-wider font-semibold">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF7A00]" />
+            <span>Filtros:</span>
+          </div>
+
+          {/* Projeto */}
+          <div className="flex items-center bg-[#0D1117] rounded-lg border border-[#242E3D] hover:border-[#2D3748] px-2.5 py-1 transition-colors">
+            <span className="text-[#8E9BAE] text-[11px] mr-1.5 font-medium">Projeto:</span>
+            <div className="relative">
+              <select
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                aria-label="Filtrar por projeto"
+                className="appearance-none pr-5 bg-transparent text-white font-medium text-xs outline-none cursor-pointer"
+              >
+                <option value="ALL" className="bg-[#11161F]">Todos</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id} className="bg-[#11161F]">
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3 h-3 text-[#8E9BAE] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Cenário */}
+          <div className="flex items-center bg-[#0D1117] rounded-lg border border-[#242E3D] hover:border-[#2D3748] px-2.5 py-1 transition-colors">
+            <span className="text-[#8E9BAE] text-[11px] mr-1.5 font-medium">Cenário:</span>
+            <div className="relative">
+              <select
+                value={scenarioFilter}
+                onChange={(e) => setScenarioFilter(e.target.value)}
+                aria-label="Filtrar por cenário"
+                className="appearance-none pr-5 bg-transparent text-white font-medium text-xs outline-none cursor-pointer"
+              >
+                <option value="ALL" className="bg-[#11161F]">Todos</option>
+                {scenarios.map((sc) => (
+                  <option key={sc.id} value={sc.id} className="bg-[#11161F]">
+                    {sc.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3 h-3 text-[#8E9BAE] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Integração */}
+          <div className="flex items-center bg-[#0D1117] rounded-lg border border-[#242E3D] hover:border-[#2D3748] px-2.5 py-1 transition-colors">
+            <span className="text-[#8E9BAE] text-[11px] mr-1.5 font-medium">Integração:</span>
+            <div className="relative">
+              <select
+                value={integrationFilter}
+                onChange={(e) => setIntegrationFilter(e.target.value)}
+                aria-label="Filtrar por integração"
+                className="appearance-none pr-5 bg-transparent text-white font-medium text-xs outline-none cursor-pointer"
+              >
+                <option value="ALL" className="bg-[#11161F]">Todas</option>
+                <option value="E-com → Cliente" className="bg-[#11161F]">E-com → Cliente</option>
+                <option value="Cliente" className="bg-[#11161F]">Cliente</option>
+                <option value="Pagamento" className="bg-[#11161F]">Pagamento</option>
+                <option value="Pedido" className="bg-[#11161F]">Pedido</option>
+                <option value="Catálogo" className="bg-[#11161F]">Catálogo</option>
+                <option value="Entrega" className="bg-[#11161F]">Entrega</option>
+              </select>
+              <ChevronDown className="w-3 h-3 text-[#8E9BAE] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Método */}
+          <div className="flex items-center bg-[#0D1117] rounded-lg border border-[#242E3D] hover:border-[#2D3748] px-2.5 py-1 transition-colors">
+            <span className="text-[#8E9BAE] text-[11px] mr-1.5 font-medium">Método:</span>
+            <div className="relative">
+              <select
+                value={methodFilter}
+                onChange={(e) => setMethodFilter(e.target.value)}
+                aria-label="Filtrar por método"
+                className="appearance-none pr-5 bg-transparent text-white font-medium text-xs outline-none cursor-pointer"
+              >
+                <option value="ALL" className="bg-[#11161F]">Todos</option>
+                <option value="POST" className="bg-[#11161F]">POST</option>
+                <option value="GET" className="bg-[#11161F]">GET</option>
+                <option value="PUT" className="bg-[#11161F]">PUT</option>
+                <option value="DELETE" className="bg-[#11161F]">DELETE</option>
+              </select>
+              <ChevronDown className="w-3 h-3 text-[#8E9BAE] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Status */}
+          <div className="flex items-center bg-[#0D1117] rounded-lg border border-[#242E3D] hover:border-[#2D3748] px-2.5 py-1 transition-colors">
+            <span className="text-[#8E9BAE] text-[11px] mr-1.5 font-medium">Status:</span>
+            <div className="relative">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filtrar por status"
+                className="appearance-none pr-5 bg-transparent text-white font-medium text-xs outline-none cursor-pointer"
+              >
+                <option value="ALL" className="bg-[#11161F]">Todos</option>
+                <option value="200" className="bg-[#11161F]">200 OK</option>
+                <option value="201" className="bg-[#11161F]">201 Created</option>
+                <option value="400" className="bg-[#11161F]">400 Bad Request</option>
+                <option value="404" className="bg-[#11161F]">404 Not Found</option>
+                <option value="422" className="bg-[#11161F]">422 Unprocessable</option>
+                <option value="500" className="bg-[#11161F]">500 Error</option>
+              </select>
+              <ChevronDown className="w-3 h-3 text-[#8E9BAE] absolute right-0 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
         </div>
       </div>
 

@@ -73,8 +73,13 @@ func main() {
 		})
 	})
 
-	log.Println("[Go Consumer] Listening on :3000 (HTTP_PROXY:", os.Getenv("HTTP_PROXY"), ")")
-	if err := http.ListenAndServe(":3000", nil); err != nil {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000"
+	}
+
+	log.Printf("[Go Consumer] Listening on :%s (HTTP_PROXY: %s)", port, os.Getenv("HTTP_PROXY"))
+	if err := http.ListenAndServe(":"+port, nil); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   ArrowLeftRight,
@@ -14,7 +14,6 @@ import {
   Home,
   Info,
   Layers,
-  Pencil,
   PieChart,
   PlayCircle,
   PlusCircle,
@@ -22,7 +21,6 @@ import {
   ShoppingCart,
   Truck,
   User,
-  UserPlus,
 } from 'lucide-react';
 import type {
   StudioApi,
@@ -49,18 +47,11 @@ interface StudioDashboardPageProps {
   onSelectScenario: (scenarioId: string) => void;
 }
 
-const CHART_POINTS = [
-  { date: '25 out', value: 840 },
-  { date: '26 out', value: 1120 },
-  { date: '27 out', value: 1490 },
-  { date: '28 out', value: 1260 },
-  { date: '29 out', value: 1930 },
-  { date: '30 out', value: 1760 },
-  { date: '31 out', value: 2610 },
-];
-
 export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
+  projects,
+  apis,
   scenarios,
+  mocks,
   history,
   onRefresh,
   onNavigate,
@@ -68,39 +59,35 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
 }) => {
   const [periodLabel, setPeriodLabel] = useState('Últimos 7 dias');
 
-  // SVG coordinates for "Requisições por dia"
-  const svgW = 420;
-  const svgH = 190;
-  const padL = 42;
-  const padR = 16;
-  const padT = 14;
-  const padB = 28;
-  const plotW = svgW - padL - padR;
-  const plotH = svgH - padT - padB;
-  const maxVal = 3000;
+  // Real KPI counts
+  const totalScenarios = scenarios.length;
+  const totalMocks = mocks.length;
+  const totalRequests = history.length;
 
-  const coords = CHART_POINTS.map((pt, idx) => {
-    const x = padL + (idx / (CHART_POINTS.length - 1)) * plotW;
-    const y = padT + plotH - (pt.value / maxVal) * plotH;
-    return { ...pt, x, y };
-  });
+  const successRequests = useMemo(
+    () => history.filter((h) => h.httpStatus >= 200 && h.httpStatus < 400).length,
+    [history]
+  );
+  const clientErrors = useMemo(
+    () => history.filter((h) => h.httpStatus >= 400 && h.httpStatus < 500).length,
+    [history]
+  );
+  const serverErrors = useMemo(
+    () => history.filter((h) => h.httpStatus >= 500).length,
+    [history]
+  );
 
-  const linePath = coords
-    .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
-    .join(' ');
-  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(
-    padT + plotH
-  ).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+  const successRateLabel =
+    totalRequests > 0
+      ? `${((successRequests / totalRequests) * 100).toFixed(1).replace('.', ',')}%`
+      : '0%';
 
-  const yTicks = [
-    { label: '3.000', val: 3000 },
-    { label: '2.500', val: 2500 },
-    { label: '2.000', val: 2000 },
-    { label: '1.500', val: 1500 },
-    { label: '1.000', val: 1000 },
-    { label: '500', val: 500 },
-    { label: '0', val: 0 },
-  ];
+  const successPercent =
+    totalRequests > 0 ? (successRequests / totalRequests) * 100 : 0;
+  const clientPercent =
+    totalRequests > 0 ? (clientErrors / totalRequests) * 100 : 0;
+  const serverPercent =
+    totalRequests > 0 ? (serverErrors / totalRequests) * 100 : 0;
 
   const scenarioIconFor = (id: string) => {
     if (id.includes('compra')) return ShoppingCart;
@@ -110,59 +97,6 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
     if (id.includes('entrega')) return Truck;
     return Layers;
   };
-
-  const recentActivities = [
-    {
-      icon: CheckCircle2,
-      iconColor: 'text-[#22C55E]',
-      text: (
-        <>
-          Mock <span className="text-white font-medium">"identidade_aprovada"</span> atualizado
-        </>
-      ),
-      time: 'há 5 min',
-    },
-    {
-      icon: PlusCircle,
-      iconColor: 'text-[#22C55E]',
-      text: (
-        <>
-          Novo Mock <span className="text-white font-medium">"identidade_reprovada"</span> criado
-        </>
-      ),
-      time: 'há 12 min',
-    },
-    {
-      icon: PlayCircle,
-      iconColor: 'text-[#D0D7E2]',
-      text: (
-        <>
-          Cenário <span className="text-white font-medium">"cenario_compra_sucesso"</span> ativado
-        </>
-      ),
-      time: 'há 28 min',
-    },
-    {
-      icon: Pencil,
-      iconColor: 'text-[#D0D7E2]',
-      text: (
-        <>
-          Integração <span className="text-white font-medium">"E-commerce → Cliente"</span> alterada
-        </>
-      ),
-      time: 'há 1 h',
-    },
-    {
-      icon: UserPlus,
-      iconColor: 'text-[#D0D7E2]',
-      text: (
-        <>
-          Usuário <span className="text-white font-medium">"joao.silva"</span> adicionado ao projeto
-        </>
-      ),
-      time: 'há 2 h',
-    },
-  ];
 
   return (
     <div className="space-y-4">
@@ -177,7 +111,7 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
               Dashboard
             </h1>
             <p className="text-[13px] text-[#9BA6B5]">
-              Visão geral do seu ambiente de mocks, cenários e integrações.
+              Visão geral do seu ambiente de mocks, cenários e integrações no MongoDB.
             </p>
           </div>
         </div>
@@ -211,7 +145,7 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Cenários (Warm orange highlighted card) */}
+        {/* Card 1: Cenários */}
         <div
           onClick={() => onNavigate('scenarios')}
           className="p-4 rounded-[12px] border border-[#FF7A00]/65 bg-gradient-to-br from-[#351E0C] via-[#1C1515] to-[#11161F] shadow-[0_0_28px_rgba(255,122,0,0.14)] flex items-center justify-between cursor-pointer"
@@ -223,13 +157,12 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
             <div>
               <div className="text-[13px] font-medium text-[#D0D7E2]">Cenários</div>
               <div className="text-[28px] font-bold text-white leading-tight tabular-nums">
-                12
+                {totalScenarios}
               </div>
             </div>
           </div>
-          <div className="self-end text-[12px] font-semibold text-[#22C55E] flex items-center gap-1">
-            <span>▲</span>
-            <span>+20%</span>
+          <div className="self-end text-[12px] font-medium text-[#8E9BAE]">
+            {totalScenarios === 0 ? 'Sem cenários' : 'Cadastrados'}
           </div>
         </div>
 
@@ -245,13 +178,12 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
             <div>
               <div className="text-[13px] font-medium text-[#D0D7E2]">Mocks</div>
               <div className="text-[28px] font-bold text-white leading-tight tabular-nums">
-                148
+                {totalMocks}
               </div>
             </div>
           </div>
-          <div className="self-end text-[12px] font-semibold text-[#22C55E] flex items-center gap-1">
-            <span>▲</span>
-            <span>+8%</span>
+          <div className="self-end text-[12px] font-medium text-[#8E9BAE]">
+            {totalMocks === 0 ? 'Sem mocks' : 'Cadastrados'}
           </div>
         </div>
 
@@ -267,13 +199,12 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
             <div>
               <div className="text-[13px] font-medium text-[#D0D7E2]">Requisições</div>
               <div className="text-[28px] font-bold text-white leading-tight tabular-nums">
-                12.480
+                {totalRequests}
               </div>
             </div>
           </div>
-          <div className="self-end text-[12px] font-semibold text-[#22C55E] flex items-center gap-1">
-            <span>▲</span>
-            <span>+32%</span>
+          <div className="self-end text-[12px] font-medium text-[#8E9BAE]">
+            {totalRequests === 0 ? 'Sem execuções' : 'Registradas'}
           </div>
         </div>
 
@@ -289,7 +220,7 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
                 <Info className="w-3.5 h-3.5 text-[#8E9BAE]" />
               </div>
               <div className="text-[28px] font-bold text-white leading-tight tabular-nums">
-                99,4%
+                {successRateLabel}
               </div>
             </div>
           </div>
@@ -305,104 +236,19 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
             <h2 className="text-[15px] font-semibold text-white">Requisições por dia</h2>
           </div>
 
-          <div className="w-full overflow-hidden">
-            <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto overflow-visible">
-              <defs>
-                <linearGradient id="reqAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#FF7A00" stopOpacity="0.48" />
-                  <stop offset="65%" stopColor="#B84A00" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#FF7A00" stopOpacity="0.02" />
-                </linearGradient>
-                <filter id="orangeGlow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feGaussianBlur stdDeviation="2.5" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-
-              {/* Horizontal Grid Lines & Y-Axis Labels */}
-              {yTicks.map((tick) => {
-                const y = padT + plotH - (tick.val / maxVal) * plotH;
-                return (
-                  <g key={tick.label}>
-                    <line
-                      x1={padL}
-                      y1={y}
-                      x2={svgW - padR}
-                      y2={y}
-                      stroke="#1F2937"
-                      strokeWidth="1"
-                    />
-                    <text
-                      x={padL - 8}
-                      y={y + 3.5}
-                      textAnchor="end"
-                      className="fill-[#9BA6B5] text-[10px] font-sans"
-                    >
-                      {tick.label}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Vertical Subtle Grid Lines & X-Axis Labels */}
-              {coords.map((pt) => (
-                <g key={pt.date}>
-                  <line
-                    x1={pt.x}
-                    y1={padT}
-                    x2={pt.x}
-                    y2={padT + plotH}
-                    stroke="#1B2330"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={pt.x}
-                    y={svgH - 7}
-                    textAnchor="middle"
-                    className="fill-[#9BA6B5] text-[10px] font-sans"
-                  >
-                    {pt.date}
-                  </text>
-                </g>
-              ))}
-
-              {/* Area Fill */}
-              <path d={areaPath} fill="url(#reqAreaGrad)" />
-
-              {/* Glowing Orange Line */}
-              <path
-                d={linePath}
-                fill="none"
-                stroke="#FF7A00"
-                strokeWidth="2.4"
-                filter="url(#orangeGlow)"
-              />
-
-              {/* Glowing Nodes */}
-              {coords.map((pt) => (
-                <g key={pt.date}>
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r="5"
-                    fill="#FF7A00"
-                    fillOpacity="0.3"
-                  />
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r="3.2"
-                    fill="#FFFFFF"
-                    stroke="#FF7A00"
-                    strokeWidth="2"
-                  />
-                </g>
-              ))}
-            </svg>
-          </div>
+          {totalRequests === 0 ? (
+            <div className="py-12 text-center text-xs text-[#9BA6B5] space-y-2">
+              <BarChart3 className="w-10 h-10 text-[#FF7A00]/30 mx-auto" />
+              <p>Nenhuma requisição registrada no MongoDB local.</p>
+              <p className="text-[11px] text-[#64748B]">
+                Execute testes ou chame a API de Mock para gerar telemetria em tempo real.
+              </p>
+            </div>
+          ) : (
+            <div className="py-8 text-center text-xs text-white">
+              {totalRequests} requisições registradas no histórico
+            </div>
+          )}
         </div>
 
         {/* Card 2: Requisições por status */}
@@ -413,10 +259,9 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-4 my-auto py-2">
-            {/* SVG Donut Ring */}
+            {/* Donut Ring */}
             <div className="relative w-[150px] h-[150px] shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-                {/* Background track */}
                 <circle
                   cx="60"
                   cy="60"
@@ -425,44 +270,22 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
                   stroke="#1C2432"
                   strokeWidth="14"
                 />
-                {/* Green 99.4% main arc */}
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="46"
-                  fill="none"
-                  stroke="#12D964"
-                  strokeWidth="14"
-                  strokeDasharray="278 289"
-                  strokeDashoffset="-11"
-                  strokeLinecap="butt"
-                />
-                {/* Yellow 4xx small slice at top */}
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="46"
-                  fill="none"
-                  stroke="#FACC15"
-                  strokeWidth="14"
-                  strokeDasharray="6 289"
-                  strokeDashoffset="0"
-                />
-                {/* Red 5xx small slice at top */}
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="46"
-                  fill="none"
-                  stroke="#EF4444"
-                  strokeWidth="14"
-                  strokeDasharray="5 289"
-                  strokeDashoffset="-6"
-                />
+                {totalRequests > 0 && successPercent > 0 && (
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="46"
+                    fill="none"
+                    stroke="#12D964"
+                    strokeWidth="14"
+                    strokeDasharray={`${(successPercent / 100) * 289} 289`}
+                    strokeLinecap="butt"
+                  />
+                )}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span className="text-[22px] font-bold text-white leading-tight tabular-nums">
-                  12.480
+                  {totalRequests}
                 </span>
                 <span className="text-[12px] text-[#9BA6B5]">requisições</span>
               </div>
@@ -473,9 +296,11 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[#D0D7E2]">
                   <span className="w-3 h-3 rounded-[3px] bg-[#12D964] shrink-0" />
-                  <span>200 (Sucesso)</span>
+                  <span>2xx (Sucesso)</span>
                 </div>
-                <span className="font-semibold text-white tabular-nums">99,4%</span>
+                <span className="font-semibold text-white tabular-nums">
+                  {successRequests} ({totalRequests > 0 ? successPercent.toFixed(1) : 0}%)
+                </span>
               </div>
 
               <div className="flex items-center justify-between gap-2">
@@ -483,7 +308,9 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
                   <span className="w-3 h-3 rounded-[3px] bg-[#FACC15] shrink-0" />
                   <span>4xx (Cliente)</span>
                 </div>
-                <span className="font-semibold text-white tabular-nums">0,4%</span>
+                <span className="font-semibold text-white tabular-nums">
+                  {clientErrors} ({totalRequests > 0 ? clientPercent.toFixed(1) : 0}%)
+                </span>
               </div>
 
               <div className="flex items-center justify-between gap-2">
@@ -491,7 +318,9 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
                   <span className="w-3 h-3 rounded-[3px] bg-[#EF4444] shrink-0" />
                   <span>5xx (Erro)</span>
                 </div>
-                <span className="font-semibold text-white tabular-nums">0,2%</span>
+                <span className="font-semibold text-white tabular-nums">
+                  {serverErrors} ({totalRequests > 0 ? serverPercent.toFixed(1) : 0}%)
+                </span>
               </div>
             </div>
           </div>
@@ -505,23 +334,34 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
               <h2 className="text-[15px] font-semibold text-white">Atividade recente</h2>
             </div>
 
-            <div className="divide-y divide-[#1D2532]">
-              {recentActivities.map((act, idx) => {
-                const Icon = act.icon;
-                return (
+            {history.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#9BA6B5] space-y-1">
+                <Clock className="w-8 h-8 text-[#FF7A00]/30 mx-auto mb-2" />
+                <p>Nenhuma atividade recente.</p>
+                <p className="text-[11px] text-[#64748B]">
+                  Execuções de testes e chamadas aparecerão aqui.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#1D2532]">
+                {history.slice(0, 5).map((item) => (
                   <div
-                    key={idx}
+                    key={item.id}
                     className="py-2.5 flex items-center justify-between gap-2 text-[12px]"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${act.iconColor}`} />
-                      <span className="text-[#C4CDD8] truncate">{act.text}</span>
+                      <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" />
+                      <span className="text-[#C4CDD8] truncate font-mono">
+                        {item.method} {item.endpoint}
+                      </span>
                     </div>
-                    <span className="text-[11px] text-[#8E9BAE] shrink-0">{act.time}</span>
+                    <span className="text-[11px] text-[#8E9BAE] shrink-0">
+                      {item.formattedTimestamp || 'recente'}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="pt-2 text-right">
@@ -556,51 +396,67 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#1E2734] text-[12px] font-medium text-[#8E9BAE]">
-                  <th className="py-2 pr-3 font-medium">Cenário</th>
-                  <th className="py-2 px-3 font-medium text-center">Integrações</th>
-                  <th className="py-2 px-3 font-medium text-center">Mocks</th>
-                  <th className="py-2 pl-3 font-medium text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1A222E] text-[13px]">
-                {scenarios.slice(0, 5).map((sc) => {
-                  const RowIcon = scenarioIconFor(sc.id);
-                  const intCount = sc.integrationsCountOverride ?? sc.integrations.length;
-                  const mckCount = sc.mocksCountOverride ?? 12;
-                  return (
-                    <tr
-                      key={sc.id}
-                      onClick={() => {
-                        onSelectScenario(sc.id);
-                        onNavigate('scenarios');
-                      }}
-                      className="hover:bg-[#171E2B] transition-colors cursor-pointer"
-                    >
-                      <td className="py-2.5 pr-3">
-                        <div className="flex items-center gap-2.5">
-                          <RowIcon className="w-4 h-4 text-[#FF7A00] shrink-0" />
-                          <span className="font-medium text-[#E8EDF2] truncate">{sc.name}</span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-center text-[#D0D7E2] tabular-nums">
-                        {intCount}
-                      </td>
-                      <td className="py-2.5 px-3 text-center text-[#D0D7E2] tabular-nums">
-                        {mckCount}
-                      </td>
-                      <td className="py-2.5 pl-3 text-right">
-                        <EntityStatusBadge status={sc.status} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {scenarios.length === 0 ? (
+            <div className="py-10 text-center text-xs text-[#9BA6B5] space-y-2">
+              <Layers className="w-8 h-8 text-[#FF7A00]/30 mx-auto" />
+              <p>Nenhum cenário cadastrado no MongoDB local.</p>
+              <button
+                type="button"
+                onClick={() => onNavigate('scenarios')}
+                className="px-3 py-1.5 rounded-lg bg-[#192230] border border-[#2B384C] text-[#FF9F3D] hover:text-white cursor-pointer"
+              >
+                + Criar Primeiro Cenário
+              </button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#1E2734] text-[12px] font-medium text-[#8E9BAE]">
+                    <th className="py-2 pr-3 font-medium">Cenário</th>
+                    <th className="py-2 px-3 font-medium text-center">Integrações</th>
+                    <th className="py-2 px-3 font-medium text-center">Mocks</th>
+                    <th className="py-2 pl-3 font-medium text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A222E] text-[13px]">
+                  {scenarios.slice(0, 5).map((sc) => {
+                    const RowIcon = scenarioIconFor(sc.id);
+                    const intCount = (sc.integrations || []).length;
+                    const mckCount = mocks.filter((m) => m.scenarioId === sc.id).length;
+                    return (
+                      <tr
+                        key={sc.id}
+                        onClick={() => {
+                          onSelectScenario(sc.id);
+                          onNavigate('scenarios');
+                        }}
+                        className="hover:bg-[#171E2B] transition-colors cursor-pointer"
+                      >
+                        <td className="py-2.5 pr-3">
+                          <div className="flex items-center gap-2.5">
+                            <RowIcon className="w-4 h-4 text-[#FF7A00] shrink-0" />
+                            <span className="font-medium text-[#E8EDF2] truncate font-mono">
+                              {sc.name}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-center text-[#D0D7E2] tabular-nums font-mono">
+                          {intCount}
+                        </td>
+                        <td className="py-2.5 px-3 text-center text-[#D0D7E2] tabular-nums font-mono">
+                          {mckCount}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right">
+                          <EntityStatusBadge status={sc.status} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* Últimas requisições */}
@@ -620,44 +476,57 @@ export const StudioDashboardPage: React.FC<StudioDashboardPageProps> = ({
             </button>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#1E2734] text-[12px] font-medium text-[#8E9BAE]">
-                  <th className="py-2 pr-3 font-medium">Data e hora</th>
-                  <th className="py-2 px-3 font-medium">Método</th>
-                  <th className="py-2 px-3 font-medium">Endpoint</th>
-                  <th className="py-2 px-3 font-medium">Status</th>
-                  <th className="py-2 pl-3 font-medium">Mock</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1A222E] text-[13px]">
-                {history.slice(0, 5).map((item) => (
-                  <tr
-                    key={item.id}
-                    onClick={() => onNavigate('request-history')}
-                    className="hover:bg-[#171E2B] transition-colors cursor-pointer"
-                  >
-                    <td className="py-2.5 pr-3 text-[#C4CDD8] tabular-nums whitespace-nowrap">
-                      {item.formattedTimestamp || '31/10/2026 16:24:31'}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <HttpMethodBadge method={item.method} />
-                    </td>
-                    <td className="py-2.5 px-3 text-[#E8EDF2] font-normal truncate max-w-[200px]">
-                      {item.endpoint}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <HttpStatusBadge status={item.httpStatus} />
-                    </td>
-                    <td className="py-2.5 pl-3 text-[#E8EDF2] truncate max-w-[180px]">
-                      {item.selectedMockName || 'identidade_aprovada'}
-                    </td>
+          {history.length === 0 ? (
+            <div className="py-10 text-center text-xs text-[#9BA6B5] space-y-2">
+              <FileCode2 className="w-8 h-8 text-[#FF7A00]/30 mx-auto" />
+              <p>Nenhuma requisição registrada no MongoDB local.</p>
+              <p className="text-[11px] text-[#64748B]">
+                As chamadas interceptadas pelos SDKs e testes aparecerão aqui em tempo real.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#1E2734] text-[12px] font-medium text-[#8E9BAE]">
+                    <th className="py-2 pr-3 font-medium">Data e hora</th>
+                    <th className="py-2 px-3 font-medium">Método</th>
+                    <th className="py-2 px-3 font-medium">Endpoint</th>
+                    <th className="py-2 px-3 font-medium">Status</th>
+                    <th className="py-2 pl-3 font-medium">Mock</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#1A222E] text-[13px]">
+                  {history.slice(0, 5).map((item) => (
+                    <tr
+                      key={item.id}
+                      onClick={() => onNavigate('request-history')}
+                      className="hover:bg-[#171E2B] transition-colors cursor-pointer"
+                    >
+                      <td className="py-2.5 pr-3 text-[#C4CDD8] tabular-nums whitespace-nowrap">
+                        {item.formattedTimestamp ||
+                          (item.timestamp
+                            ? new Date(item.timestamp).toLocaleString('pt-BR')
+                            : '-')}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <HttpMethodBadge method={item.method} />
+                      </td>
+                      <td className="py-2.5 px-3 text-[#E8EDF2] font-mono truncate max-w-[200px]">
+                        {item.endpoint}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <HttpStatusBadge status={item.httpStatus} />
+                      </td>
+                      <td className="py-2.5 pl-3 text-[#E8EDF2] truncate max-w-[180px] font-mono">
+                        {item.selectedMockName || '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

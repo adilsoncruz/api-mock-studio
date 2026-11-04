@@ -1,0 +1,10 @@
+# Configuração local do Mock Proxy para Java Spring Boot
+mock:
+  enabled: true                    # Em produção: altere para false para bypass nativo
+  studioUrl: "http://localhost:3001"
+  projectId: "proj_demo"
+  ingress:
+    publicPort: 8081               # Porta pública chamada pelos clientes
+    appPort: 8082                  # Porta interna do Spring Boot
+  egress:
+    port: 8085                     # Interceptação de saída via HTTP_PROXY

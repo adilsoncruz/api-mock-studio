@@ -2,21 +2,24 @@
 
 Este projeto demonstra como uma aplicação em Python consome APIs externas passando pelo **Mock Proxy** de forma transparente, sem nenhuma biblioteca ou SDK proprietário.
 
-## Como Funciona
-
-A biblioteca padrão `requests` (assim como `urllib` e `httpx`) lê automaticamente as variáveis:
-```bash
-HTTP_PROXY=http://mock-proxy:8085
-http_proxy=http://mock-proxy:8085
-```
-
 ## Como Executar
 
-```bash
-docker compose up --build
-```
+1. Instale as dependências:
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-### Testar Interceptação:
+2. Inicie a aplicação com a variável padrão de proxy HTTP:
+   ```bash
+   HTTP_PROXY=http://localhost:8085 PAYMENT_SERVICE_URL=http://localhost:8082/v1/payments/authorize uvicorn main:app --port 8000
+   ```
+
+## Testar Interceptação
+
 ```bash
+# Interceptado pelo Mock Proxy (cenário configurado)
 curl -X POST http://localhost:8000/checkout -H "X-Scenario-Id: cenario_pix"
+
+# Encaminhado para a API real
+curl -X POST http://localhost:8000/checkout
 ```

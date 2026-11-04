@@ -13,7 +13,13 @@ RUN apk --no-cache add ca-certificates tzdata
 WORKDIR /app
 
 COPY --from=builder /app/mock-proxy /app/mock-proxy
+RUN ln -s /app/mock-proxy /usr/local/bin/mock-proxy
 COPY configs/ /app/configs/
+
+ARG STUDIO_URL="http://localhost:3001"
+ARG STUDIO_PROJECT_ID="proj_demo"
+ENV STUDIO_URL=${STUDIO_URL}
+ENV STUDIO_PROJECT_ID=${STUDIO_PROJECT_ID}
 
 EXPOSE 8080 8085
 

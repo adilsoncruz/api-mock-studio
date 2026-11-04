@@ -2,20 +2,24 @@
 
 Este projeto demonstra como uma aplicação Node.js consome APIs externas passando pelo **Mock Proxy** de forma transparente, sem nenhuma biblioteca ou SDK proprietário.
 
-## Como Funciona
-
-A aplicação configura o `ProxyAgent` nativo da biblioteca `undici` (motor oficial do `fetch` no Node.js 18+) para rotear através de:
-```bash
-HTTP_PROXY=http://mock-proxy:8085
-```
-
 ## Como Executar
 
-```bash
-docker compose up --build
-```
+1. Instale as dependências:
+   ```bash
+   npm install
+   ```
 
-### Testar Interceptação:
+2. Inicie a aplicação com a variável padrão de proxy HTTP:
+   ```bash
+   HTTP_PROXY=http://localhost:8085 PAYMENT_SERVICE_URL=http://localhost:8082/v1/payments/authorize node server.js
+   ```
+
+## Testar Interceptação
+
 ```bash
+# Com mock via cenário
 curl -X POST http://localhost:4000/checkout -H "X-Scenario-Id: cenario_pix"
+
+# Chamada direta sem cenário (vai para a API real se existir)
+curl -X POST http://localhost:4000/checkout
 ```

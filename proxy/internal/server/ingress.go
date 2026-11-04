@@ -42,6 +42,16 @@ func NewIngressServer(
 	}, nil
 }
 
+type ingressStatusRecorder struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func (r *ingressStatusRecorder) WriteHeader(code int) {
+	r.statusCode = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
 func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Health check endpoint
 	if r.URL.Path == "/health" || r.URL.Path == "/health/live" {
@@ -90,5 +100,22 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Fallback: forward to upstream
-	s.forwarder.ServeHTTP(w, r)
+	rec := &ingressStatusRecorder{ResponseWriter: w, statusCode: http.StatusOK}
+	s.forwarder.ServeHTTP(rec, r)
+
+	if s.recorder != nil {
+		s.recorder.Record(recorder.TelemetryEvent{
+			TraceID:           pReq.TraceID,
+			ExecutionID:       pReq.TraceID,
+			ScenarioID:        pReq.ScenarioID,
+			ExecutionMode:     "REAL_CALL",
+			Method:            pReq.Method,
+			Host:              r.Host,
+			Endpoint:          pReq.Path,
+			HttpStatus:        rec.statusCode,
+			DurationMs:        time.Since(start).Milliseconds(),
+			RequestBody:       string(pReq.Body),
+			DiagnosticSummary: "Chamada real de entrada encaminhada para upstream.",
+		})
+	}
 }

@@ -2,24 +2,19 @@
 
 Este projeto demonstra como uma aplicação em Go consome APIs externas passando pelo **Mock Proxy** de forma transparente, sem nenhuma biblioteca ou SDK proprietário.
 
-## Como Funciona
-
-O cliente padrão do Go (`http.DefaultClient`) lê automaticamente a variável de ambiente:
-```bash
-HTTP_PROXY=http://mock-proxy:8085
-```
-
-Quando a aplicação faz qualquer chamada HTTP:
-1. Se a requisição contiver `X-Scenario-Id` (ex.: `cenario_pix`) e houver mock ativo, o Mock Proxy devolve o mock imediatamente.
-2. Se não houver mock, o Mock Proxy encaminha para o destino real.
-
 ## Como Executar
 
+Execute diretamente via terminal:
 ```bash
-docker compose up --build
+HTTP_PROXY=http://localhost:8085 PAYMENT_SERVICE_URL=http://localhost:8082/v1/payments/authorize go run main.go
 ```
 
-### Testar Interceptação:
+## Testar Interceptação
+
 ```bash
+# Interceptado pelo Mock Proxy (cenário configurado)
 curl -X POST http://localhost:3000/checkout -H "X-Scenario-Id: cenario_pix"
+
+# Encaminhado para a API real
+curl -X POST http://localhost:3000/checkout
 ```

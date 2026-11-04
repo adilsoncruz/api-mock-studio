@@ -20,7 +20,7 @@ ARG RUN_TESTS=true
 RUN if [ "$RUN_TESTS" = "true" ]; then go test -v ./...; fi
 
 # Compile a statically linked binary stripped of debug symbols
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+RUN CGO_ENABLED=0 GOOS=linux \
     go build -trimpath -ldflags="-s -w" -o /build/mock-api ./cmd/server
 
 # ==============================================================================

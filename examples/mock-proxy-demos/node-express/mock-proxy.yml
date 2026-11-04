@@ -1,0 +1,10 @@
+# Configuração local do Mock Proxy para esta aplicação
+mock:
+  enabled: true                    # Em produção: altere para false para bypass nativo
+  studioUrl: "http://localhost:3001"
+  projectId: "proj_demo"
+  ingress:
+    publicPort: 4000               # Porta pública que o mundo externo chama
+    appPort: 4001                  # Porta interna onde a aplicação Node roda
+  egress:
+    port: 8085                     # Porta de saída para interceptação via HTTP_PROXY

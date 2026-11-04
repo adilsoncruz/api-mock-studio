@@ -117,6 +117,8 @@ PORT=3001 npm run dev
 Acesse a interface em **http://localhost:3001**.
 
 ### 3. Iniciar o Mock Proxy
+
+#### Modo A: Standalone (Daemon Central)
 Em outro terminal:
 ```bash
 cd proxy
@@ -126,6 +128,31 @@ go build -o bin/mock-proxy ./cmd/mock-proxy
 O proxy iniciará:
 - **Egress Forward Proxy:** `http://localhost:8085` (utilizado por `HTTP_PROXY`)
 - **Ingress Reverse Proxy:** `http://localhost:8090`
+
+#### Modo B: Modo Wrapper (`mock-proxy wrap` — Encapsulamento de API)
+Encapsula qualquer aplicação em qualquer linguagem sem alterar código ou Access Groups:
+```bash
+# Executa lendo automaticamente o arquivo mock-proxy.yml do diretório:
+mock-proxy wrap -- node server.js
+```
+Também suporta parâmetros explícitos na CLI:
+```bash
+mock-proxy wrap --port 8080 --app-port 8081 -- node server.js
+```
+
+##### Arquivo `mock-proxy.yml` (Configuração Local por Serviço):
+```yaml
+mock:
+  enabled: true                    # Em produção: altere para false para bypass nativo
+  studioUrl: "http://localhost:3001"
+  projectId: "proj_demo"
+  ingress:
+    publicPort: 8080               # Porta pública chamada pelos clientes externos
+    appPort: 8081                  # Porta interna da aplicação
+  egress:
+    port: 8085                     # Interceptação de saída via HTTP_PROXY
+```
+> **Bypass em Produção:** Se `mock.enabled: false` (ou `MOCK_ENABLED=false`), o proxy desativa o Ingress/Egress e executa a aplicação 100% nativa sem qualquer interceptação. Zero alteração no Kubernetes de produção!
 
 ### 4. Executar a Demonstração Multi-Hop
 Em um terceiro terminal:

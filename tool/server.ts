@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerStudioRoutes } from './studioApi';
+import { initMongo, getMocksCol } from './db';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1797,6 +1798,7 @@ async function listMonorepoFiles(dirPath: string, baseDir: string): Promise<Arra
 }
 
 async function startServer() {
+  await initMongo();
   const app = express();
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -2370,7 +2372,65 @@ async function startServer() {
     res.status(204).end();
   });
 
-  app.post('/api/resolve', (req, res) => {
+  app.post(['/resolve', '/mock/resolve', '/api/resolve'], async (req, res) => {
+    const { scenarioId, request } = req.body || {};
+    if (scenarioId && request) {
+      try {
+        const mocksCol = getMocksCol();
+        const reqMethod = (request.method || 'GET').toUpperCase();
+        const reqPath = (request.path || '/').split('?')[0];
+
+        // 1. Prioritize active mock matching this scenario, method and endpoint
+        const matchedMock = await mocksCol.findOne({
+          scenarioId: scenarioId.trim(),
+          method: reqMethod,
+          endpoint: reqPath,
+          status: 'Ativo',
+        });
+
+        if (matchedMock) {
+          let parsedBody: any = matchedMock.response?.body;
+          if (typeof parsedBody === 'string') {
+            try {
+              parsedBody = JSON.parse(parsedBody);
+            } catch {
+              // keep as string
+            }
+          }
+
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'X-Mock-Platform-Resolved': matchedMock.id,
+            'X-Scenario-Id': scenarioId,
+          };
+
+          if (Array.isArray(matchedMock.response?.headers)) {
+            for (const h of matchedMock.response.headers) {
+              if (h.key) headers[h.key] = h.value;
+            }
+          }
+
+          if (matchedMock.response?.delay?.type === 'FIXED' && matchedMock.response.delay.fixedMs) {
+            await new Promise((r) => setTimeout(r, matchedMock.response.delay.fixedMs));
+          }
+
+          return res.json({
+            matched: true,
+            selectedMockId: matchedMock.id,
+            resolutionMode: 'MATCH',
+            score: 100,
+            response: {
+              status: matchedMock.response?.status || 200,
+              headers,
+              body: parsedBody,
+            },
+          });
+        }
+      } catch (err) {
+        console.error('[Resolve] MongoDB query error:', err);
+      }
+    }
+
     const result = resolveOutboundRequest(req.body);
     res.json(result);
   });
@@ -2671,7 +2731,7 @@ async function startServer() {
     app.use(express.static(path.join(workspaceRoot, 'dist')));
   }
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Scenario Mocking Platform Control Plane running on http://0.0.0.0:${PORT}`);
   });
