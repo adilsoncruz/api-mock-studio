@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Copy,
   CornerDownRight,
   FileCode2,
@@ -61,6 +62,19 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   // Detail panel is closed by default. User clicks an item to open it.
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
+  const [expandedTraceIds, setExpandedTraceIds] = useState<Set<string>>(new Set());
+
+  const toggleExpandTrace = (traceId: string) => {
+    setExpandedTraceIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(traceId)) {
+        next.delete(traceId);
+      } else {
+        next.add(traceId);
+      }
+      return next;
+    });
+  };
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -421,6 +435,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                 const isSessionSelected =
                   session.steps.some((s) => s.id === activeRecord?.id) ||
                   selectedTraceId === session.traceId;
+                const isExpanded = expandedTraceIds.has(session.traceId);
+                const hasMoreSteps = session.steps.length > 1;
+                const visibleSteps = isExpanded ? session.steps : [session.steps[0]];
 
                 return (
                   <div
@@ -435,14 +452,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                     <div
                       onClick={() => {
                         setSelectedTraceId(session.traceId);
-                        // Toggle detail panel for first step or close if already active
-                        if (activeRecord?.id === session.steps[0].id) {
-                          setSelectedItemId(null);
-                        } else {
-                          setSelectedItemId(session.steps[0].id);
-                        }
+                        toggleExpandTrace(session.traceId);
                       }}
-                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#1E2734] cursor-pointer bg-[#141B26]"
+                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#1E2734] cursor-pointer bg-[#141B26] hover:bg-[#18212F] transition-colors"
                     >
                       <div className="flex flex-wrap items-center gap-2.5">
                         <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#FF850A] bg-[#2D1A0E] px-2.5 py-1 rounded-lg border border-[#FF7A00]/40">
@@ -494,9 +506,29 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         <span className="text-[#64748B] text-[11px]">
                           {new Date(session.startedAt).toLocaleTimeString('pt-BR')}
                         </span>
-                        <span className="text-[11px] text-[#FF850A] font-semibold underline ml-1">
-                          {isSessionSelected && isDetailOpen ? 'Ocultar detalhes' : 'Ver detalhes'}
-                        </span>
+
+                        {hasMoreSteps && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleExpandTrace(session.traceId);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#FF850A] hover:text-[#FFA033] ml-1 bg-[#201A15] px-2 py-0.5 rounded border border-[#FF7A00]/30 transition-colors"
+                          >
+                            {isExpanded ? (
+                              <>
+                                <ChevronUp className="w-3.5 h-3.5" />
+                                <span>Recolher</span>
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="w-3.5 h-3.5" />
+                                <span>Ver todas ({session.totalSteps})</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -504,7 +536,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                     <div className="p-3 divide-y divide-[#1A222E] space-y-1 text-xs">
                       {(() => {
                         let stepCounter = 0;
-                        return session.steps.map((step, idx) => {
+                        return visibleSteps.map((step, idx) => {
                           const isStepSelected = activeRecord?.id === step.id;
                           const isMocked =
                             step.executionMode === 'MOCKED' ||
@@ -515,7 +547,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                             step.matchingResult === 'REAL_CALL' ||
                             (!isMocked && step.executionMode !== 'INBOUND_ENTRY');
 
-                          const prevStep = idx > 0 ? session.steps[idx - 1] : null;
+                          const prevStep = idx > 0 ? visibleSteps[idx - 1] : null;
                           const isPrevMocked = prevStep
                             ? prevStep.executionMode === 'MOCKED' ||
                               prevStep.matchingResult === 'MATCHED' ||
@@ -597,6 +629,35 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                           );
                         });
                       })()}
+
+                      {/* Expand / Collapse Button if multiple steps exist */}
+                      {hasMoreSteps && (
+                        <div className="pt-2 pb-1 flex justify-center border-t border-[#1A222E]/60">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleExpandTrace(session.traceId);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#18202E] hover:bg-[#202B3D] border border-[#2A374D] text-xs font-semibold text-[#FF850A] hover:text-white transition-all cursor-pointer shadow-sm"
+                          >
+                            {isExpanded ? (
+                              <>
+                                <ChevronUp className="w-3.5 h-3.5" />
+                                <span>Recolher etapas</span>
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="w-3.5 h-3.5" />
+                                <span>
+                                  Ver fluxo completo (+{session.steps.length - 1}{' '}
+                                  {session.steps.length - 1 === 1 ? 'etapa' : 'etapas'})
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
