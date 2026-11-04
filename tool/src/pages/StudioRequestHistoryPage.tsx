@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Box,
@@ -15,10 +15,10 @@ import {
   Globe,
   History,
   Layers,
-  ListFilter,
   MoreVertical,
   Search,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import type {
   StudioApi,
@@ -57,10 +57,15 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   const [integrationFilter, setIntegrationFilter] = useState<string>('ALL');
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [selectedItemId, setSelectedItemId] = useState<string>(
-    history[0]?.id || 'req_01'
-  );
+
+  // Detail panel is closed by default. User clicks an item to open it.
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
+
   const [activeDetailTab, setActiveDetailTab] = useState<
     'request' | 'response' | 'matching'
   >('request');
@@ -68,6 +73,20 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   const [bodyOpen, setBodyOpen] = useState(true);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [copiedTraceId, setCopiedTraceId] = useState<string | null>(null);
+
+  // Reset page to 1 whenever any filter or view mode changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    search,
+    traceIdFilter,
+    projectFilter,
+    scenarioFilter,
+    integrationFilter,
+    methodFilter,
+    statusFilter,
+    viewMode,
+  ]);
 
   const filteredHistory = useMemo(() => {
     return history.filter((item) => {
@@ -120,10 +139,27 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
     return groupIntoTraceSessions(filteredHistory);
   }, [filteredHistory]);
 
-  const activeRecord =
-    filteredHistory.find((h) => h.id === selectedItemId) ||
-    filteredHistory[0] ||
-    history[0];
+  // Paginated items
+  const totalItems = viewMode === 'traces' ? traceSessions.length : filteredHistory.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+
+  const paginatedTraces = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return traceSessions.slice(start, start + pageSize);
+  }, [traceSessions, currentPage, pageSize]);
+
+  const paginatedHistory = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredHistory.slice(start, start + pageSize);
+  }, [filteredHistory, currentPage, pageSize]);
+
+  // Active detail record (null if panel closed)
+  const activeRecord = useMemo(() => {
+    if (!selectedItemId) return null;
+    return filteredHistory.find((h) => h.id === selectedItemId) || null;
+  }, [selectedItemId, filteredHistory]);
+
+  const isDetailOpen = Boolean(activeRecord);
 
   const handleCopyEndpoint = (endpoint: string) => {
     navigator.clipboard?.writeText(endpoint).catch(() => {});
@@ -143,6 +179,23 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
   const responseBodyLines = (activeRecord?.responseBody || '{}').split('\n');
 
+  // Pagination helper: generate page numbers to display
+  const pageNumbers = useMemo(() => {
+    const pages: (number | 'ellipsis')[] = [];
+    if (totalPages <= 5) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (currentPage > 3) pages.push('ellipsis');
+      const start = Math.max(2, currentPage - 1);
+      const end = Math.min(totalPages - 1, currentPage + 1);
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (currentPage < totalPages - 2) pages.push('ellipsis');
+      pages.push(totalPages);
+    }
+    return pages;
+  }, [currentPage, totalPages]);
+
   return (
     <div className="space-y-4">
       {/* Page Header */}
@@ -156,7 +209,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
               Histórico de Requisições
             </h1>
             <p className="text-[13px] text-[#9BA6B5]">
-              Rastreamento ponta a ponta e auditoria de tráfego com suporte a concorrência via X-Trace-Id.
+              Rastreamento ponta a ponta e auditoria com isolamento de concorrência por X-Trace-Id.
             </p>
           </div>
         </div>
@@ -165,7 +218,10 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
         <div className="flex items-center p-1 rounded-xl bg-[#11161F] border border-[#242E3D]">
           <button
             type="button"
-            onClick={() => setViewMode('traces')}
+            onClick={() => {
+              setViewMode('traces');
+              setCurrentPage(1);
+            }}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               viewMode === 'traces'
                 ? 'bg-[#FF7A00] text-black shadow-md'
@@ -177,7 +233,10 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
           </button>
           <button
             type="button"
-            onClick={() => setViewMode('flat')}
+            onClick={() => {
+              setViewMode('flat');
+              setCurrentPage(1);
+            }}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
               viewMode === 'flat'
                 ? 'bg-[#FF7A00] text-black shadow-md'
@@ -342,11 +401,15 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
         </div>
       </div>
 
-      {/* Main Split Layout: Left Content (8 cols) + Right Detail (4 cols) */}
+      {/* Main Layout: List/Cards (12 cols when detail is closed, 8 cols when opened) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* VIEW 1: TRACES GROUPED VIEW */}
         {viewMode === 'traces' ? (
-          <div className="lg:col-span-8 space-y-3 min-h-[550px]">
+          <div
+            className={`${
+              isDetailOpen ? 'lg:col-span-8' : 'lg:col-span-12'
+            } space-y-3 min-h-[550px] transition-all`}
+          >
             {traceSessions.length === 0 ? (
               <div className="rounded-[12px] bg-[#11161F] border border-[#202937] p-12 text-center text-xs text-[#8E9BAE] space-y-2">
                 <GitBranch className="w-10 h-10 text-[#FF7A00]/40 mx-auto" />
@@ -354,7 +417,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                 <p>Nenhuma requisição corresponde aos filtros aplicados.</p>
               </div>
             ) : (
-              traceSessions.map((session) => {
+              paginatedTraces.map((session) => {
                 const isSessionSelected =
                   session.steps.some((s) => s.id === activeRecord?.id) ||
                   selectedTraceId === session.traceId;
@@ -372,7 +435,10 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                     <div
                       onClick={() => {
                         setSelectedTraceId(session.traceId);
-                        if (!session.steps.some((s) => s.id === activeRecord?.id)) {
+                        // Toggle detail panel for first step or close if already active
+                        if (activeRecord?.id === session.steps[0].id) {
+                          setSelectedItemId(null);
+                        } else {
                           setSelectedItemId(session.steps[0].id);
                         }
                       }}
@@ -428,6 +494,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         <span className="text-[#64748B] text-[11px]">
                           {new Date(session.startedAt).toLocaleTimeString('pt-BR')}
                         </span>
+                        <span className="text-[11px] text-[#FF850A] font-semibold underline ml-1">
+                          {isSessionSelected && isDetailOpen ? 'Ocultar detalhes' : 'Ver detalhes'}
+                        </span>
                       </div>
                     </div>
 
@@ -452,8 +521,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                           <div
                             key={step.id}
                             onClick={() => {
-                              setSelectedItemId(step.id);
                               setSelectedTraceId(session.traceId);
+                              // Click to toggle or open details
+                              setSelectedItemId((prev) => (prev === step.id ? null : step.id));
                             }}
                             className={`pt-2 pb-2 px-3 rounded-lg flex flex-wrap items-center justify-between gap-2.5 transition-all cursor-pointer ${
                               isStepSelected
@@ -503,6 +573,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                             <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6B5]">
                               <HttpStatusBadge status={step.httpStatus} />
                               <span className="tabular-nums">{step.durationMs} ms</span>
+                              <span className="text-[10px] text-[#FF850A]">
+                                {isStepSelected ? 'Fechar' : 'Detalhes →'}
+                              </span>
                             </div>
                           </div>
                         );
@@ -512,10 +585,97 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                 );
               })
             )}
+
+            {/* Pagination Bar for Traces View */}
+            {traceSessions.length > 0 && (
+              <div className="rounded-[12px] bg-[#11161F] border border-[#202937] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#9BA6B5]">
+                <div className="flex items-center gap-2">
+                  <span>
+                    Exibindo{' '}
+                    <span className="font-semibold text-white">
+                      {(currentPage - 1) * pageSize + 1}
+                    </span>{' '}
+                    a{' '}
+                    <span className="font-semibold text-white">
+                      {Math.min(currentPage * pageSize, traceSessions.length)}
+                    </span>{' '}
+                    de{' '}
+                    <span className="font-semibold text-white">
+                      {traceSessions.length}
+                    </span>{' '}
+                    fluxos
+                  </span>
+
+                  <span className="text-[#374151]">|</span>
+
+                  <span className="text-xs">Por página:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="bg-[#161D29] border border-[#242E3D] text-white px-2 py-1 rounded text-xs outline-none cursor-pointer"
+                  >
+                    <option value={5}>5</option>
+                    <option value={10}>10</option>
+                    <option value={20}>20</option>
+                    <option value={50}>50</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                    className="px-2.5 py-1 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center gap-1 text-[#C4CDD8] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#202838] transition-colors"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Anterior</span>
+                  </button>
+
+                  {pageNumbers.map((p, idx) =>
+                    p === 'ellipsis' ? (
+                      <span key={`ell_${idx}`} className="px-1 text-[#64748B]">
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setCurrentPage(p)}
+                        className={`w-7 h-7 rounded-[6px] text-[11px] font-semibold flex items-center justify-center transition-all ${
+                          currentPage === p
+                            ? 'bg-[#2D1A0E] border border-[#FF7A00] text-white shadow-sm'
+                            : 'bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] hover:bg-[#202838]'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={currentPage === totalPages}
+                    className="px-2.5 py-1 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center gap-1 text-[#C4CDD8] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#202838] transition-colors"
+                  >
+                    <span>Próximo</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           /* VIEW 2: FLAT TABLE VIEW */
-          <div className="lg:col-span-8 rounded-[12px] bg-[#11161F] border border-[#202937] overflow-hidden flex flex-col justify-between min-h-[550px]">
+          <div
+            className={`${
+              isDetailOpen ? 'lg:col-span-8' : 'lg:col-span-12'
+            } rounded-[12px] bg-[#11161F] border border-[#202937] overflow-hidden flex flex-col justify-between min-h-[550px] transition-all`}
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -535,7 +695,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1A222E] text-[12px]">
-                  {filteredHistory.map((item) => {
+                  {paginatedHistory.map((item) => {
                     const isSelected = activeRecord?.id === item.id;
                     const isMocked =
                       item.executionMode === 'MOCKED' ||
@@ -553,7 +713,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                     return (
                       <tr
                         key={item.id}
-                        onClick={() => setSelectedItemId(item.id)}
+                        onClick={() =>
+                          setSelectedItemId((prev) => (prev === item.id ? null : item.id))
+                        }
                         className={`transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-gradient-to-r from-[#2D1A0E] via-[#211815] to-[#161B25]'
@@ -608,7 +770,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         <td className="py-3 px-2 text-white font-medium truncate max-w-[170px] font-mono text-[11px]">
                           <div className="flex items-center gap-1.5">
                             {isSubRequest && (
-                              <CornerDownRight className="w-3 h-3 text-[#FF7A00] shrink-0" />
+                              <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
                             )}
                             <span className="truncate">{item.endpoint}</span>
                           </div>
@@ -634,7 +796,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                           {item.durationMs} ms
                         </td>
                         <td className="py-3 pl-1 pr-3 text-right text-[#8E9BAE]">
-                          <MoreVertical className="w-3.5 h-3.5 inline" />
+                          <span className="text-[11px] text-[#FF850A] hover:underline">
+                            {isSelected ? 'Ocultar' : 'Detalhes'}
+                          </span>
                         </td>
                       </tr>
                     );
@@ -643,34 +807,81 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
               </table>
             </div>
 
-            {/* Table Pagination Footer */}
-            <div className="px-4 py-3 border-t border-[#1E2734] flex items-center justify-between text-[12px] text-[#9BA6B5]">
-              <span>
-                Exibindo {filteredHistory.length} de {history.length} requisições gravadas
-              </span>
+            {/* Table Pagination Footer for Flat View */}
+            <div className="px-4 py-3 border-t border-[#1E2734] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#9BA6B5]">
+              <div className="flex items-center gap-2">
+                <span>
+                  Exibindo{' '}
+                  <span className="font-semibold text-white">
+                    {(currentPage - 1) * pageSize + 1}
+                  </span>{' '}
+                  a{' '}
+                  <span className="font-semibold text-white">
+                    {Math.min(currentPage * pageSize, filteredHistory.length)}
+                  </span>{' '}
+                  de{' '}
+                  <span className="font-semibold text-white">
+                    {filteredHistory.length}
+                  </span>{' '}
+                  requisições
+                </span>
+
+                <span className="text-[#374151]">|</span>
+
+                <span className="text-xs">Por página:</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value));
+                    setCurrentPage(1);
+                  }}
+                  className="bg-[#161D29] border border-[#242E3D] text-white px-2 py-1 rounded text-xs outline-none cursor-pointer"
+                >
+                  <option value={10}>10</option>
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                </select>
+              </div>
+
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center justify-center text-[#64748B]"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="px-2.5 py-1 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center gap-1 text-[#C4CDD8] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#202838] transition-colors"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>Anterior</span>
                 </button>
+
+                {pageNumbers.map((p, idx) =>
+                  p === 'ellipsis' ? (
+                    <span key={`ell_${idx}`} className="px-1 text-[#64748B]">
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setCurrentPage(p)}
+                      className={`w-7 h-7 rounded-[6px] text-[11px] font-semibold flex items-center justify-center transition-all ${
+                        currentPage === p
+                          ? 'bg-[#2D1A0E] border border-[#FF7A00] text-white shadow-sm'
+                          : 'bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] hover:bg-[#202838]'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  )
+                )}
+
                 <button
                   type="button"
-                  className="w-6 h-6 rounded-[6px] bg-[#2D1A0E] border border-[#FF7A00] text-white font-semibold flex items-center justify-center text-[11px]"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="px-2.5 py-1 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center gap-1 text-[#C4CDD8] disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#202838] transition-colors"
                 >
-                  1
-                </button>
-                <button
-                  type="button"
-                  className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] flex items-center justify-center text-[11px]"
-                >
-                  2
-                </button>
-                <button
-                  type="button"
-                  className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center justify-center text-[#C4CDD8]"
-                >
+                  <span>Próximo</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -678,11 +889,11 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
           </div>
         )}
 
-        {/* Right Details Panel (4 cols) */}
+        {/* Right Details Panel (4 cols) - ONLY DISPLAYED WHEN CLICKED */}
         {activeRecord && (
-          <div className="lg:col-span-4 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3.5 sticky top-4">
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2">
+          <div className="lg:col-span-4 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3.5 sticky top-4 shadow-xl">
+            {/* Header with Close 'X' Button */}
+            <div className="flex items-center justify-between gap-2 border-b border-[#1E2734] pb-3">
               <div className="flex items-center gap-2">
                 <FileCode2 className="w-4 h-4 text-[#FF7A00] shrink-0" />
                 <h2 className="text-[15px] font-bold text-white">
@@ -692,9 +903,11 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
               </div>
               <button
                 type="button"
-                className="p-1 rounded hover:bg-[#1B2331] text-[#8E9BAE] hover:text-white"
+                onClick={() => setSelectedItemId(null)}
+                className="p-1 rounded-lg bg-[#1B2331] hover:bg-[#253042] text-[#8E9BAE] hover:text-white transition-colors cursor-pointer"
+                title="Fechar detalhes"
               >
-                <MoreVertical className="w-4 h-4" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 

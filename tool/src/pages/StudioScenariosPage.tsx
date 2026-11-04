@@ -268,6 +268,14 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
     return groupIntoTraceSessions(scenarioHistory);
   }, [scenarioHistory]);
 
+  const [historyPage, setHistoryPage] = useState(1);
+  const historyPageSize = 5;
+  const totalHistoryPages = Math.max(1, Math.ceil(scenarioTraceSessions.length / historyPageSize));
+  const paginatedScenarioTraces = useMemo(() => {
+    const start = (historyPage - 1) * historyPageSize;
+    return scenarioTraceSessions.slice(start, start + historyPageSize);
+  }, [scenarioTraceSessions, historyPage]);
+
   // Filtered scenarios for the Scenarios List view
   const filteredScenarios = useMemo(() => {
     return scenarios.filter((sc) => {
@@ -1737,7 +1745,7 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
             </div>
           ) : (
             <div className="space-y-4">
-              {scenarioTraceSessions.map((session) => (
+              {paginatedScenarioTraces.map((session) => (
                 <div
                   key={session.traceId}
                   className="rounded-xl bg-[#111722] border border-[#222E40] overflow-hidden"
@@ -1849,6 +1857,38 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                   </div>
                 </div>
               ))}
+
+              {/* Pagination Controls */}
+              {scenarioTraceSessions.length > historyPageSize && (
+                <div className="pt-2 flex items-center justify-between text-xs text-[#94A0AE]">
+                  <span>
+                    Exibindo {(historyPage - 1) * historyPageSize + 1} a{' '}
+                    {Math.min(historyPage * historyPageSize, scenarioTraceSessions.length)} de{' '}
+                    {scenarioTraceSessions.length} fluxos
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                      disabled={historyPage === 1}
+                      className="px-2.5 py-1 rounded bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] disabled:opacity-40"
+                    >
+                      Anterior
+                    </button>
+                    <span className="px-2 font-mono text-white">
+                      {historyPage} / {totalHistoryPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryPage((p) => Math.min(totalHistoryPages, p + 1))}
+                      disabled={historyPage === totalHistoryPages}
+                      className="px-2.5 py-1 rounded bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] disabled:opacity-40"
+                    >
+                      Próximo
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
