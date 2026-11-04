@@ -87,7 +87,7 @@ export const StudioMockEditorModal: React.FC<StudioMockEditorModalProps> = ({
   const [method, setMethod] = useState<HttpMethod>(initialMock?.method || 'POST');
   const [endpoint, setEndpoint] = useState<string>(initialMock?.endpoint || '/payments');
   const [tagsInput, setTagsInput] = useState<string>(
-    initialMock?.tags.join(', ') || 'checkout, 200-ok'
+    initialMock?.tags?.join(', ') || 'checkout, 200-ok'
   );
   const [status, setStatus] = useState<StudioEntityStatus>(initialMock?.status || 'Ativo');
   const [ttlSeconds, setTtlSeconds] = useState<number>(initialMock?.ttlSeconds ?? 0);
@@ -127,33 +127,33 @@ export const StudioMockEditorModal: React.FC<StudioMockEditorModalProps> = ({
 
   // Tab 3: Response (Strictly NO preview panel per specification Section 9.4)
   const [httpStatus, setHttpStatus] = useState<number>(
-    initialMock?.response.status ?? 200
+    initialMock?.response?.status ?? 200
   );
   const [bodyType, setBodyType] = useState<'JSON' | 'TEXT' | 'BINARY' | 'EMPTY'>(
-    initialMock?.response.bodyType || 'JSON'
+    initialMock?.response?.bodyType || 'JSON'
   );
   const [responseHeaders, setResponseHeaders] = useState<
     Array<{ key: string; value: string }>
   >(
-    initialMock?.response.headers || [
+    initialMock?.response?.headers || [
       { key: 'content-type', value: 'application/json' },
       { key: 'x-mock-engine', value: 'api-mock-studio' },
     ]
   );
   const [delayType, setDelayType] = useState<'NONE' | 'FIXED' | 'RANDOM'>(
-    initialMock?.response.delay.type || 'FIXED'
+    initialMock?.response?.delay?.type || 'FIXED'
   );
   const [fixedDelayMs, setFixedDelayMs] = useState<number>(
-    initialMock?.response.delay.fixedMs ?? 45
+    initialMock?.response?.delay?.fixedMs ?? 45
   );
   const [minDelayMs, setMinDelayMs] = useState<number>(
-    initialMock?.response.delay.minMs ?? 50
+    initialMock?.response?.delay?.minMs ?? 50
   );
   const [maxDelayMs, setMaxDelayMs] = useState<number>(
-    initialMock?.response.delay.maxMs ?? 250
+    initialMock?.response?.delay?.maxMs ?? 250
   );
   const [responseBody, setResponseBody] = useState<string>(
-    initialMock?.response.body ||
+    initialMock?.response?.body ||
       JSON.stringify(
         {
           status: 'APPROVED',
@@ -275,8 +275,8 @@ export const StudioMockEditorModal: React.FC<StudioMockEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-[8px] bg-[#151B23] border border-[#2A3440] shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 p-4 pt-[4vh] overflow-y-auto">
+      <div className="w-full max-w-5xl h-[88vh] flex flex-col rounded-[8px] bg-[#151B23] border border-[#2A3440] shadow-2xl overflow-hidden shrink-0">
         {/* Modal Header */}
         <div className="px-6 py-4 bg-[#0B0E13] border-b border-[#2A3440] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">

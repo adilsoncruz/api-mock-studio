@@ -1352,8 +1352,8 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
           MODAL: CRIAR / EDITAR API — STATUS CONTROLADO PELA API DE MOCK
          ===================================================================== */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
-          <div className="w-full max-w-2xl rounded-[14px] bg-[#131822] border border-[#263142] shadow-2xl overflow-hidden my-8">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 p-4 pt-[5vh] overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-[14px] bg-[#131822] border border-[#263142] shadow-2xl overflow-hidden mb-8">
             <div className="px-5 py-4 bg-[#0D1118] border-b border-[#222C3B] flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-white">
@@ -1786,8 +1786,8 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
           MODAL: GUIA PRÁTICO DE SOLICITAÇÃO AO ACCESS GROUP (AWS / GCLOUD / FURY / CUSTOM URL)
          ===================================================================== */}
       {showCloudGuideModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-2xl rounded-[14px] bg-[#121822] border border-[#263244] shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 p-4 pt-[5vh] overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-[14px] bg-[#121822] border border-[#263244] shadow-2xl overflow-hidden mb-8">
             <div className="px-5 py-4 bg-[#0B0F17] border-b border-[#1E2736] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#FF7A00]" />

@@ -403,8 +403,8 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
 
   // Render Modal for Creating / Editing Scenario
   const renderScenarioModal = () => (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-xl bg-[#131822] border border-[#263142] shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 p-4 pt-[5vh] backdrop-blur-xs overflow-y-auto">
+      <div className="w-full max-w-lg rounded-xl bg-[#131822] border border-[#263142] shadow-2xl overflow-hidden mb-8">
         <div className="px-5 py-4 bg-[#0D1118] border-b border-[#222C3B] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#FF7A00]" />

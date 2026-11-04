@@ -845,8 +845,8 @@ export const StudioProjectsPage: React.FC<StudioProjectsPageProps> = ({
 
       {/* Create / Edit Project Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-lg rounded-[12px] bg-[#131822] border border-[#263142] shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 p-4 pt-[5vh] overflow-y-auto">
+          <div className="w-full max-w-lg rounded-[12px] bg-[#131822] border border-[#263142] shadow-2xl overflow-hidden mb-8">
             <div className="px-5 py-4 bg-[#0D1118] border-b border-[#222C3B] flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">
                 {editingProject ? 'Editar Projeto' : 'Novo Projeto'}

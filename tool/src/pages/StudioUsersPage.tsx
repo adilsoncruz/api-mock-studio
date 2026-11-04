@@ -265,8 +265,8 @@ export const StudioUsersPage: React.FC<StudioUsersPageProps> = ({
 
       {/* Invite User Modal */}
       {showInviteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-md rounded-[8px] bg-[#151B23] border border-[#2A3440] shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 p-4 pt-[5vh] overflow-y-auto">
+          <div className="w-full max-w-md rounded-[8px] bg-[#151B23] border border-[#2A3440] shadow-2xl overflow-hidden mb-8">
             <div className="px-5 py-4 bg-[#0B0E13] border-b border-[#2A3440] flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#E8EDF2]">
                 Convidar Usuário para o Workspace
