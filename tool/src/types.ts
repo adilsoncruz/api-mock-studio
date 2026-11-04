@@ -317,6 +317,7 @@ export interface StudioRequestHistoryItem {
   integrationFullLabel?: string;
   originApiId?: string;
   parentEndpoint?: string;
+  host?: string;
   targetApiId: string;
   method: HttpMethod;
   endpoint: string;

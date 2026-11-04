@@ -57,7 +57,7 @@ import {
   EntityStatusBadge,
   HttpMethodBadge,
 } from '../components/atoms/StudioBadges';
-import { groupIntoTraceSessions } from '../utils/tracing';
+import { groupIntoTraceSessions, getEffectiveHost } from '../utils/tracing';
 
 interface StudioScenariosPageProps {
   scenarios: StudioScenario[];
@@ -1882,6 +1882,11 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                                 )}
 
                                 <HttpMethodBadge method={item.method} />
+                                {isReal && (
+                                  <span className="text-[#9BA6B5] text-[11px] font-mono font-normal bg-[#18212F] px-1.5 py-0.5 rounded border border-[#26354A]">
+                                    {getEffectiveHost(item)}
+                                  </span>
+                                )}
                                 <span className="font-mono font-medium text-white text-[12px]">
                                   {item.endpoint}
                                 </span>

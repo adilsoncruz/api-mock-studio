@@ -32,7 +32,7 @@ import {
   HttpMethodBadge,
   HttpStatusBadge,
 } from '../components/atoms/StudioBadges';
-import { groupIntoTraceSessions } from '../utils/tracing';
+import { groupIntoTraceSessions, getEffectiveHost } from '../utils/tracing';
 
 interface StudioRequestHistoryPageProps {
   history: StudioRequestHistoryItem[];
@@ -590,6 +590,12 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
                                 <HttpMethodBadge method={step.method} />
 
+                                {isReal && (
+                                  <span className="text-[#9BA6B5] text-[11px] font-mono font-normal bg-[#18212F] px-1.5 py-0.5 rounded border border-[#26354A]">
+                                    {getEffectiveHost(step)}
+                                  </span>
+                                )}
+
                                 <span className="font-mono text-white font-medium text-[12px]">
                                   {step.endpoint}
                                 </span>
@@ -845,10 +851,15 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         <td className="py-3 px-2">
                           <HttpMethodBadge method={item.method} />
                         </td>
-                        <td className="py-3 px-2 text-white font-medium truncate max-w-[170px] font-mono text-[11px]">
+                        <td className="py-3 px-2 text-white font-medium truncate max-w-[240px] font-mono text-[11px]">
                           <div className="flex items-center gap-1.5">
                             {isSubRequest && (
                               <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                            )}
+                            {isReal && (
+                              <span className="text-[#8E9BAE] text-[10px] bg-[#161D29] px-1.5 py-0.5 rounded border border-[#242E3D]">
+                                {getEffectiveHost(item)}
+                              </span>
                             )}
                             <span className="truncate">{item.endpoint}</span>
                           </div>
@@ -1036,11 +1047,19 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
             {/* Method + Endpoint Box */}
             <div className="px-3 py-2 rounded-[8px] bg-[#151B26] border border-[#222C3B] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
                 <HttpMethodBadge method={activeRecord.method} />
-                <span className="text-[13px] font-semibold text-white truncate font-mono">
-                  {activeRecord.endpoint}
-                </span>
+                <div className="min-w-0 truncate font-mono text-[12px]">
+                  {!activeRecord.selectedMockId &&
+                    activeRecord.executionMode !== 'MOCKED' && (
+                      <span className="text-[#9BA6B5] text-[11px] mr-1.5 font-normal bg-[#1B2433] px-1.5 py-0.5 rounded border border-[#2B3B54]">
+                        {getEffectiveHost(activeRecord)}
+                      </span>
+                    )}
+                  <span className="text-[13px] font-semibold text-white truncate">
+                    {activeRecord.endpoint}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -1075,8 +1094,8 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                   <Globe className="w-4 h-4 text-[#60A5FA]" />
                   <span className="text-xs font-bold text-[#93C5FD]">CHAMADA REAL (PASSTHROUGH)</span>
                 </div>
-                <span className="text-[11px] text-[#94A3B8]">
-                  Encaminhado à API real
+                <span className="text-[11px] text-[#93C5FD] font-mono font-medium">
+                  Host: {getEffectiveHost(activeRecord)}
                 </span>
               </div>
             )}
@@ -1109,9 +1128,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                   </span>
                 </div>
                 <div className="truncate">
-                  <span className="text-[#9BA6B5]">Tempo de resposta: </span>
-                  <span className="font-semibold text-white tabular-nums">
-                    {activeRecord.durationMs} ms
+                  <span className="text-[#9BA6B5]">Host: </span>
+                  <span className="font-semibold text-[#60A5FA] font-mono">
+                    {getEffectiveHost(activeRecord)}
                   </span>
                 </div>
               </div>

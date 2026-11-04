@@ -1232,6 +1232,7 @@ export function registerStudioRoutes(app: express.Express): void {
           (mode === 'INBOUND_ENTRY' ? 'Entrada → API em Teste' : `API → ${body.host || 'Serviço Real'}`),
         originApiId: derivedOrigin,
         parentEndpoint: (body as any).parentEndpoint || reqHeaders['X-Parent-Endpoint'] || reqHeaders['x-parent-endpoint'],
+        host: body.host || reqHeaders['Host'] || reqHeaders['host'] || (matchedInteg ? matchedInteg.host : undefined),
         targetApiId: derivedTarget,
         method: (body.method || 'POST') as StudioRequestHistoryItem['method'],
         endpoint: rawEp,

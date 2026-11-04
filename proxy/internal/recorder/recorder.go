@@ -17,6 +17,7 @@ type TelemetryEvent struct {
 	ScenarioID        string            `json:"scenarioId"`
 	ExecutionMode     string            `json:"executionMode"` // MOCKED, REAL_CALL, INBOUND_ENTRY
 	Method            string            `json:"method"`
+	Host              string            `json:"host,omitempty"`
 	Endpoint          string            `json:"endpoint"`
 	HttpStatus        int               `json:"httpStatus"`
 	DurationMs        int64             `json:"durationMs"`

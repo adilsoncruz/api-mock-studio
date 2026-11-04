@@ -1,5 +1,24 @@
 import type { StudioRequestHistoryItem, StudioTraceSession } from '../types';
 
+export function getEffectiveHost(item: {
+  host?: string;
+  endpoint: string;
+  requestHeaders?: Record<string, string>;
+  originApiId?: string;
+  targetApiId?: string;
+}): string {
+  if (item.host) return item.host;
+  const headers = item.requestHeaders || {};
+  if (headers['Host']) return headers['Host'];
+  if (headers['host']) return headers['host'];
+  // Fallbacks for microservices in multi-hop scenario
+  if (item.endpoint.includes('/estoque') || item.endpoint.includes('/stock')) return 'localhost:8083';
+  if (item.endpoint.includes('/pagamentos') || item.endpoint.includes('/payments')) return 'localhost:8082';
+  if (item.endpoint.includes('/antifraude') || item.endpoint.includes('/fraud')) return 'localhost:8084';
+  if (item.endpoint.includes('/adquirente') || item.endpoint.includes('/acquirer')) return 'localhost:8086';
+  return 'localhost';
+}
+
 export function orderTraceSteps(items: StudioRequestHistoryItem[]): StudioRequestHistoryItem[] {
   // Separate top-level orchestrator calls and downstream sub-requests
   const subRequests: StudioRequestHistoryItem[] = [];
