@@ -11,8 +11,11 @@ import {
   Copy,
   CornerDownRight,
   FileCode2,
+  GitBranch,
   Globe,
   History,
+  Layers,
+  ListFilter,
   MoreVertical,
   Search,
   SlidersHorizontal,
@@ -22,11 +25,13 @@ import type {
   StudioProject,
   StudioRequestHistoryItem,
   StudioScenario,
+  StudioTraceSession,
 } from '../types';
 import {
   HttpMethodBadge,
   HttpStatusBadge,
 } from '../components/atoms/StudioBadges';
+import { groupIntoTraceSessions } from '../utils/tracing';
 
 interface StudioRequestHistoryPageProps {
   history: StudioRequestHistoryItem[];
@@ -44,7 +49,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   scenarios,
   onInspectInMatchInspector,
 }) => {
+  const [viewMode, setViewMode] = useState<'traces' | 'flat'>('traces');
   const [search, setSearch] = useState('');
+  const [traceIdFilter, setTraceIdFilter] = useState('');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [scenarioFilter, setScenarioFilter] = useState<string>('ALL');
   const [integrationFilter, setIntegrationFilter] = useState<string>('ALL');
@@ -53,12 +60,14 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   const [selectedItemId, setSelectedItemId] = useState<string>(
     history[0]?.id || 'req_01'
   );
+  const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<
     'request' | 'response' | 'matching'
   >('request');
   const [headersOpen, setHeadersOpen] = useState(true);
   const [bodyOpen, setBodyOpen] = useState(true);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
+  const [copiedTraceId, setCopiedTraceId] = useState<string | null>(null);
 
   const filteredHistory = useMemo(() => {
     return history.filter((item) => {
@@ -74,11 +83,17 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
         methodFilter === 'ALL' || item.method === methodFilter;
       const matchesStatus =
         statusFilter === 'ALL' || String(item.httpStatus) === statusFilter;
+      const matchesTrace =
+        !traceIdFilter.trim() ||
+        (item.traceId || '').toLowerCase().includes(traceIdFilter.toLowerCase()) ||
+        (item.executionId || '').toLowerCase().includes(traceIdFilter.toLowerCase());
       const matchesSearch =
         !search.trim() ||
         item.endpoint.toLowerCase().includes(search.toLowerCase()) ||
         (item.selectedMockName || '').toLowerCase().includes(search.toLowerCase()) ||
-        item.scenarioId.toLowerCase().includes(search.toLowerCase());
+        item.scenarioId.toLowerCase().includes(search.toLowerCase()) ||
+        (item.traceId || '').toLowerCase().includes(search.toLowerCase()) ||
+        (item.executionId || '').toLowerCase().includes(search.toLowerCase());
 
       return (
         matchesProject &&
@@ -86,6 +101,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
         matchesIntegration &&
         matchesMethod &&
         matchesStatus &&
+        matchesTrace &&
         matchesSearch
       );
     });
@@ -96,8 +112,13 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
     integrationFilter,
     methodFilter,
     statusFilter,
+    traceIdFilter,
     search,
   ]);
+
+  const traceSessions = useMemo(() => {
+    return groupIntoTraceSessions(filteredHistory);
+  }, [filteredHistory]);
 
   const activeRecord =
     filteredHistory.find((h) => h.id === selectedItemId) ||
@@ -110,6 +131,12 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
     setTimeout(() => setCopiedEndpoint(false), 1400);
   };
 
+  const handleCopyTraceId = (tid: string) => {
+    navigator.clipboard?.writeText(tid).catch(() => {});
+    setCopiedTraceId(tid);
+    setTimeout(() => setCopiedTraceId(null), 1400);
+  };
+
   const requestBodyLines = (
     activeRecord?.requestBody || `{\n  "document": {\n    "type": "CUSTOMER"\n  }\n}`
   ).split('\n');
@@ -119,17 +146,47 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   return (
     <div className="space-y-4">
       {/* Page Header */}
-      <div className="flex items-center gap-3.5">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-[#FF7A00]">
-          <History className="w-8 h-8 stroke-[2.2]" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center text-[#FF7A00]">
+            <History className="w-8 h-8 stroke-[2.2]" />
+          </div>
+          <div>
+            <h1 className="text-[24px] font-bold text-white tracking-tight leading-tight">
+              Histórico de Requisições
+            </h1>
+            <p className="text-[13px] text-[#9BA6B5]">
+              Rastreamento ponta a ponta e auditoria de tráfego com suporte a concorrência via X-Trace-Id.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-[24px] font-bold text-white tracking-tight leading-tight">
-            Histórico de Requisições
-          </h1>
-          <p className="text-[13px] text-[#9BA6B5]">
-            Consulte todas as requisições processadas pelo Mock Server.
-          </p>
+
+        {/* View Mode Toggle */}
+        <div className="flex items-center p-1 rounded-xl bg-[#11161F] border border-[#242E3D]">
+          <button
+            type="button"
+            onClick={() => setViewMode('traces')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              viewMode === 'traces'
+                ? 'bg-[#FF7A00] text-black shadow-md'
+                : 'text-[#9BA6B5] hover:text-white'
+            }`}
+          >
+            <GitBranch className="w-3.5 h-3.5" />
+            <span>Fluxos por Trace ({traceSessions.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('flat')}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              viewMode === 'flat'
+                ? 'bg-[#FF7A00] text-black shadow-md'
+                : 'text-[#9BA6B5] hover:text-white'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Lista Plana ({filteredHistory.length})</span>
+          </button>
         </div>
       </div>
 
@@ -239,26 +296,40 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
             </div>
           </div>
 
-          {/* Período */}
+          {/* Trace ID Filter */}
           <div className="flex items-center gap-1.5">
-            <span className="text-[#9BA6B5]">Período</span>
-            <div className="px-3 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-white font-medium inline-flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[#8E9BAE]" />
-              <span>Últimos 7 dias</span>
+            <span className="text-[#9BA6B5]">Trace ID</span>
+            <div className="relative w-[140px]">
+              <input
+                type="text"
+                value={traceIdFilter}
+                onChange={(e) => setTraceIdFilter(e.target.value)}
+                placeholder="trace-..."
+                className="w-full px-2.5 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] focus:border-[#FF7A00] text-white placeholder-[#64748B] text-xs font-mono outline-none"
+              />
+              {traceIdFilter && (
+                <button
+                  type="button"
+                  onClick={() => setTraceIdFilter('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-[#9BA6B5] hover:text-white"
+                >
+                  ×
+                </button>
+              )}
             </div>
           </div>
         </div>
 
         {/* Search + Menu */}
         <div className="flex items-center gap-2">
-          <div className="relative w-[170px]">
+          <div className="relative w-[180px]">
             <Search className="w-3.5 h-3.5 text-[#8E9BAE] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar"
-              className="w-full pl-8 pr-3 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] focus:border-[#FF7A00] text-white placeholder-[#8E9BAE] outline-none"
+              placeholder="Buscar endpoint, mock..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] focus:border-[#FF7A00] text-white placeholder-[#8E9BAE] outline-none text-xs"
             />
           </div>
 
@@ -271,170 +342,345 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
         </div>
       </div>
 
-      {/* Main Master-Detail Split Layout */}
+      {/* Main Split Layout: Left Content (8 cols) + Right Detail (4 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Left Table (8 cols) */}
-        <div className="lg:col-span-8 rounded-[12px] bg-[#11161F] border border-[#202937] overflow-hidden flex flex-col justify-between min-h-[550px]">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#1E2734] text-[11px] font-medium text-[#8E9BAE]">
-                  <th className="py-3 pl-3.5 pr-2 font-medium whitespace-nowrap">
-                    Data e hora ↓
-                  </th>
-                  <th className="py-3 px-2 font-medium">Origem</th>
-                  <th className="py-3 px-2 font-medium">Método</th>
-                  <th className="py-3 px-2 font-medium">Endpoint</th>
-                  <th className="py-3 px-2 font-medium">Status</th>
-                  <th className="py-3 px-2 font-medium">Mock Utilizado</th>
-                  <th className="py-3 px-2 font-medium">Cenário</th>
-                  <th className="py-3 px-2 font-medium text-right">Tempo</th>
-                  <th className="py-3 pl-1 pr-3"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1A222E] text-[12px]">
-                {filteredHistory.map((item) => {
-                  const isSelected = activeRecord?.id === item.id;
-                  const isMocked =
-                    item.executionMode === 'MOCKED' ||
-                    item.matchingResult === 'MATCHED' ||
-                    Boolean(item.selectedMockId);
-                  const isReal =
-                    item.executionMode === 'REAL_CALL' ||
-                    item.matchingResult === 'REAL_CALL' ||
-                    (!isMocked && item.executionMode !== 'INBOUND_ENTRY');
-                  const isSubRequest =
-                    item.endpoint === '/v1/adquirente/autorizar' ||
-                    item.originApiId === 'api_pagamento' ||
-                    item.integrationId === 'int_adquirente';
+        {/* VIEW 1: TRACES GROUPED VIEW */}
+        {viewMode === 'traces' ? (
+          <div className="lg:col-span-8 space-y-3 min-h-[550px]">
+            {traceSessions.length === 0 ? (
+              <div className="rounded-[12px] bg-[#11161F] border border-[#202937] p-12 text-center text-xs text-[#8E9BAE] space-y-2">
+                <GitBranch className="w-10 h-10 text-[#FF7A00]/40 mx-auto" />
+                <p className="text-sm font-semibold text-white">Nenhum fluxo de trace encontrado</p>
+                <p>Nenhuma requisição corresponde aos filtros aplicados.</p>
+              </div>
+            ) : (
+              traceSessions.map((session) => {
+                const isSessionSelected =
+                  session.steps.some((s) => s.id === activeRecord?.id) ||
+                  selectedTraceId === session.traceId;
 
-                  return (
-                    <tr
-                      key={item.id}
-                      onClick={() => setSelectedItemId(item.id)}
-                      className={`transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-gradient-to-r from-[#2D1A0E] via-[#211815] to-[#161B25]'
-                          : 'hover:bg-[#161D29]'
-                      }`}
+                return (
+                  <div
+                    key={session.traceId}
+                    className={`rounded-[12px] border transition-all overflow-hidden ${
+                      isSessionSelected
+                        ? 'bg-[#131924] border-[#FF7A00]/60 shadow-lg shadow-[#FF7A00]/5'
+                        : 'bg-[#11161F] border-[#202937] hover:border-[#2D3748]'
+                    }`}
+                  >
+                    {/* Session Card Header */}
+                    <div
+                      onClick={() => {
+                        setSelectedTraceId(session.traceId);
+                        if (!session.steps.some((s) => s.id === activeRecord?.id)) {
+                          setSelectedItemId(session.steps[0].id);
+                        }
+                      }}
+                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[#1E2734] cursor-pointer bg-[#141B26]"
                     >
-                      <td className="py-3 pl-3.5 pr-2 text-[#D0D7E2] tabular-nums whitespace-nowrap text-[11px]">
-                        {item.formattedTimestamp || new Date(item.timestamp).toLocaleString('pt-BR')}
-                      </td>
-                      <td className="py-3 px-2">
-                        <div className="flex items-center gap-1">
-                          {isMocked ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
-                              <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
-                              MOCKADO
-                            </span>
-                          ) : isReal ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
-                              <Globe className="w-3 h-3 text-[#60A5FA]" />
-                              API REAL
-                            </span>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#FF850A] bg-[#2D1A0E] px-2.5 py-1 rounded-lg border border-[#FF7A00]/40">
+                          <GitBranch className="w-3.5 h-3.5" />
+                          {session.traceId}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCopyTraceId(session.traceId);
+                          }}
+                          className="p-1 rounded bg-[#1C2432] hover:bg-[#253042] border border-[#2B3648] text-[#9BA6B5] hover:text-white"
+                          title="Copiar Trace ID"
+                        >
+                          {copiedTraceId === session.traceId ? (
+                            <Check className="w-3 h-3 text-[#22C55E]" />
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
-                              <ArrowRight className="w-3 h-3 text-[#C084FC]" />
-                              ENTRADA
-                            </span>
+                            <Copy className="w-3 h-3" />
                           )}
-                          {isSubRequest && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
-                              SUB-REQ
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-3 px-2">
-                        <HttpMethodBadge method={item.method} />
-                      </td>
-                      <td className="py-3 px-2 text-white font-medium truncate max-w-[170px] font-mono text-[11px]">
-                        <div className="flex items-center gap-1.5">
-                          {isSubRequest && (
-                            <CornerDownRight className="w-3 h-3 text-[#FF7A00] shrink-0" />
-                          )}
-                          <span className="truncate">{item.endpoint}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-2">
-                        <HttpStatusBadge status={item.httpStatus} />
-                      </td>
-                      <td className="py-3 px-2 truncate max-w-[150px]">
-                        {isMocked ? (
-                          <span className="font-mono text-[11px] font-bold text-[#FF850A]">
-                            {item.selectedMockId || item.selectedMockName || 'mock_ativo'}
-                          </span>
-                        ) : (
-                          <span className="text-[11px] text-[#64748B] italic">
-                            — (Sem Mock)
+                        </button>
+
+                        {session.scenarioId && (
+                          <span className="font-mono text-[11px] text-[#A5B4FC] bg-[#1E1B4B] px-2 py-0.5 rounded border border-[#6366F1]/40">
+                            Cenário: {session.scenarioId}
                           </span>
                         )}
-                      </td>
-                      <td className="py-3 px-2 text-[#C4CDD8] truncate max-w-[130px] font-mono text-[11px]">
-                        {item.scenarioId}
-                      </td>
-                      <td className="py-3 px-2 text-right text-[#D0D7E2] tabular-nums whitespace-nowrap text-[11px]">
-                        {item.durationMs} ms
-                      </td>
-                      <td className="py-3 pl-1 pr-3 text-right text-[#8E9BAE]">
-                        <MoreVertical className="w-3.5 h-3.5 inline" />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
 
-          {/* Table Pagination Footer */}
-          <div className="px-4 py-3 border-t border-[#1E2734] flex items-center justify-between text-[12px] text-[#9BA6B5]">
-            <span>Exibindo {filteredHistory.length} de {history.length} requisições gravadas</span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center justify-center text-[#64748B]"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                className="w-6 h-6 rounded-[6px] bg-[#2D1A0E] border border-[#FF7A00] text-white font-semibold flex items-center justify-center text-[11px]"
-              >
-                1
-              </button>
-              <button
-                type="button"
-                className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] flex items-center justify-center text-[11px]"
-              >
-                2
-              </button>
-              <button
-                type="button"
-                className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] flex items-center justify-center text-[11px]"
-              >
-                3
-              </button>
-              <span className="px-1 text-[#64748B]">...</span>
-              <button
-                type="button"
-                className="px-2 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] flex items-center justify-center text-[11px]"
-              >
-                1.248
-              </button>
-              <button
-                type="button"
-                className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center justify-center text-[#C4CDD8]"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
+                      <div className="flex items-center gap-2 text-xs">
+                        {session.status === 'SUCCESS' ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40">
+                            SUCESSO
+                          </span>
+                        ) : session.status === 'ERROR' ? (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#450A0A] text-[#F87171] border border-[#EF4444]/40">
+                            ERRO
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#451A03] text-[#FBBF24] border border-[#F59E0B]/40">
+                            PARCIAL
+                          </span>
+                        )}
+
+                        <span className="text-[#9BA6B5] text-[11px] tabular-nums">
+                          {session.totalSteps} etapas • {session.durationMs} ms
+                        </span>
+                        <span className="text-[#64748B] text-[11px]">
+                          {new Date(session.startedAt).toLocaleTimeString('pt-BR')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Step Timeline / Tree */}
+                    <div className="p-3 divide-y divide-[#1A222E] space-y-1 text-xs">
+                      {session.steps.map((step, idx) => {
+                        const isStepSelected = activeRecord?.id === step.id;
+                        const isMocked =
+                          step.executionMode === 'MOCKED' ||
+                          step.matchingResult === 'MATCHED' ||
+                          Boolean(step.selectedMockId);
+                        const isReal =
+                          step.executionMode === 'REAL_CALL' ||
+                          step.matchingResult === 'REAL_CALL' ||
+                          (!isMocked && step.executionMode !== 'INBOUND_ENTRY');
+                        const isSubRequest =
+                          step.endpoint === '/v1/adquirente/autorizar' ||
+                          step.originApiId === 'api_pagamento' ||
+                          step.integrationId === 'int_adquirente';
+
+                        return (
+                          <div
+                            key={step.id}
+                            onClick={() => {
+                              setSelectedItemId(step.id);
+                              setSelectedTraceId(session.traceId);
+                            }}
+                            className={`pt-2 pb-2 px-3 rounded-lg flex flex-wrap items-center justify-between gap-2.5 transition-all cursor-pointer ${
+                              isStepSelected
+                                ? 'bg-gradient-to-r from-[#2D1A0E] via-[#211815] to-[#161B25] border border-[#FF7A00]/40'
+                                : 'hover:bg-[#161F2E]'
+                            } ${isSubRequest ? 'ml-6 border-l-2 border-l-[#FF7A00]/60' : ''}`}
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isSubRequest ? (
+                                <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                              ) : (
+                                <span className="w-5 h-5 rounded-full bg-[#1F2937] text-[10px] font-bold text-[#9BA6B5] flex items-center justify-center shrink-0">
+                                  {idx + 1}
+                                </span>
+                              )}
+
+                              <HttpMethodBadge method={step.method} />
+
+                              <span className="font-mono text-white font-medium text-[12px]">
+                                {step.endpoint}
+                              </span>
+
+                              {isMocked ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
+                                  <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                                  MOCKADO {step.selectedMockId ? `(${step.selectedMockId})` : ''}
+                                </span>
+                              ) : isReal ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                                  <Globe className="w-3 h-3 text-[#60A5FA]" />
+                                  API REAL
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
+                                  <ArrowRight className="w-3 h-3 text-[#C084FC]" />
+                                  ENTRADA
+                                </span>
+                              )}
+
+                              {isSubRequest && (
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
+                                  SUB-REQ
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6B5]">
+                              <HttpStatusBadge status={step.httpStatus} />
+                              <span className="tabular-nums">{step.durationMs} ms</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        ) : (
+          /* VIEW 2: FLAT TABLE VIEW */
+          <div className="lg:col-span-8 rounded-[12px] bg-[#11161F] border border-[#202937] overflow-hidden flex flex-col justify-between min-h-[550px]">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#1E2734] text-[11px] font-medium text-[#8E9BAE]">
+                    <th className="py-3 pl-3.5 pr-2 font-medium whitespace-nowrap">
+                      Data e hora ↓
+                    </th>
+                    <th className="py-3 px-2 font-medium">Trace ID</th>
+                    <th className="py-3 px-2 font-medium">Origem</th>
+                    <th className="py-3 px-2 font-medium">Método</th>
+                    <th className="py-3 px-2 font-medium">Endpoint</th>
+                    <th className="py-3 px-2 font-medium">Status</th>
+                    <th className="py-3 px-2 font-medium">Mock Utilizado</th>
+                    <th className="py-3 px-2 font-medium">Cenário</th>
+                    <th className="py-3 px-2 font-medium text-right">Tempo</th>
+                    <th className="py-3 pl-1 pr-3"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1A222E] text-[12px]">
+                  {filteredHistory.map((item) => {
+                    const isSelected = activeRecord?.id === item.id;
+                    const isMocked =
+                      item.executionMode === 'MOCKED' ||
+                      item.matchingResult === 'MATCHED' ||
+                      Boolean(item.selectedMockId);
+                    const isReal =
+                      item.executionMode === 'REAL_CALL' ||
+                      item.matchingResult === 'REAL_CALL' ||
+                      (!isMocked && item.executionMode !== 'INBOUND_ENTRY');
+                    const isSubRequest =
+                      item.endpoint === '/v1/adquirente/autorizar' ||
+                      item.originApiId === 'api_pagamento' ||
+                      item.integrationId === 'int_adquirente';
+
+                    return (
+                      <tr
+                        key={item.id}
+                        onClick={() => setSelectedItemId(item.id)}
+                        className={`transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-gradient-to-r from-[#2D1A0E] via-[#211815] to-[#161B25]'
+                            : 'hover:bg-[#161D29]'
+                        }`}
+                      >
+                        <td className="py-3 pl-3.5 pr-2 text-[#D0D7E2] tabular-nums whitespace-nowrap text-[11px]">
+                          {item.formattedTimestamp ||
+                            new Date(item.timestamp).toLocaleString('pt-BR')}
+                        </td>
+                        <td className="py-3 px-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTraceIdFilter(item.traceId || item.executionId || '');
+                            }}
+                            className="font-mono text-[10px] text-[#FF850A] bg-[#2D1A0E] px-1.5 py-0.5 rounded border border-[#FF7A00]/30 hover:border-[#FF7A00] truncate max-w-[100px] inline-block"
+                            title="Filtrar por este trace"
+                          >
+                            {item.traceId || item.executionId || '-'}
+                          </button>
+                        </td>
+                        <td className="py-3 px-2">
+                          <div className="flex items-center gap-1">
+                            {isMocked ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
+                                <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                                MOCKADO
+                              </span>
+                            ) : isReal ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                                <Globe className="w-3 h-3 text-[#60A5FA]" />
+                                API REAL
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
+                                <ArrowRight className="w-3 h-3 text-[#C084FC]" />
+                                ENTRADA
+                              </span>
+                            )}
+                            {isSubRequest && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
+                                SUB-REQ
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-2">
+                          <HttpMethodBadge method={item.method} />
+                        </td>
+                        <td className="py-3 px-2 text-white font-medium truncate max-w-[170px] font-mono text-[11px]">
+                          <div className="flex items-center gap-1.5">
+                            {isSubRequest && (
+                              <CornerDownRight className="w-3 h-3 text-[#FF7A00] shrink-0" />
+                            )}
+                            <span className="truncate">{item.endpoint}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-2">
+                          <HttpStatusBadge status={item.httpStatus} />
+                        </td>
+                        <td className="py-3 px-2 truncate max-w-[150px]">
+                          {isMocked ? (
+                            <span className="font-mono text-[11px] font-bold text-[#FF850A]">
+                              {item.selectedMockId || item.selectedMockName || 'mock_ativo'}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-[#64748B] italic">
+                              — (Sem Mock)
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-[#C4CDD8] truncate max-w-[130px] font-mono text-[11px]">
+                          {item.scenarioId}
+                        </td>
+                        <td className="py-3 px-2 text-right text-[#D0D7E2] tabular-nums whitespace-nowrap text-[11px]">
+                          {item.durationMs} ms
+                        </td>
+                        <td className="py-3 pl-1 pr-3 text-right text-[#8E9BAE]">
+                          <MoreVertical className="w-3.5 h-3.5 inline" />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Table Pagination Footer */}
+            <div className="px-4 py-3 border-t border-[#1E2734] flex items-center justify-between text-[12px] text-[#9BA6B5]">
+              <span>
+                Exibindo {filteredHistory.length} de {history.length} requisições gravadas
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center justify-center text-[#64748B]"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="w-6 h-6 rounded-[6px] bg-[#2D1A0E] border border-[#FF7A00] text-white font-semibold flex items-center justify-center text-[11px]"
+                >
+                  1
+                </button>
+                <button
+                  type="button"
+                  className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] text-[#C4CDD8] flex items-center justify-center text-[11px]"
+                >
+                  2
+                </button>
+                <button
+                  type="button"
+                  className="w-6 h-6 rounded-[6px] bg-[#161D29] border border-[#242E3D] flex items-center justify-center text-[#C4CDD8]"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* Right Details Panel (4 cols) */}
         {activeRecord && (
-          <div className="lg:col-span-4 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3.5">
+          <div className="lg:col-span-4 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3.5 sticky top-4">
             {/* Header */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -452,11 +698,56 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
               </button>
             </div>
 
+            {/* Trace ID Banner */}
+            {(activeRecord.traceId || activeRecord.executionId) && (
+              <div className="px-3 py-2 rounded-lg bg-[#181F2B] border border-[#2B374B] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <GitBranch className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-[#9BA6B5] block uppercase font-bold tracking-wider">
+                      Trace de Execução
+                    </span>
+                    <span className="text-xs font-mono font-bold text-white truncate block">
+                      {activeRecord.traceId || activeRecord.executionId}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyTraceId(activeRecord.traceId || activeRecord.executionId || '')
+                    }
+                    className="p-1 rounded bg-[#202938] hover:bg-[#2B374B] border border-[#374151] text-[#9BA6B5] hover:text-white"
+                    title="Copiar Trace ID"
+                  >
+                    {copiedTraceId === (activeRecord.traceId || activeRecord.executionId) ? (
+                      <Check className="w-3 h-3 text-[#22C55E]" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                  </button>
+                  {viewMode === 'flat' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTraceIdFilter(activeRecord.traceId || activeRecord.executionId || '');
+                        setViewMode('traces');
+                      }}
+                      className="text-[10px] px-2 py-1 rounded bg-[#FF7A00]/20 text-[#FF850A] hover:bg-[#FF7A00]/30 font-semibold"
+                    >
+                      Ver fluxo
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Method + Endpoint Box */}
             <div className="px-3 py-2 rounded-[8px] bg-[#151B26] border border-[#222C3B] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <HttpMethodBadge method={activeRecord.method} />
-                <span className="text-[13px] font-semibold text-white truncate">
+                <span className="text-[13px] font-semibold text-white truncate font-mono">
                   {activeRecord.endpoint}
                 </span>
               </div>
@@ -505,13 +796,16 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                 <div className="truncate">
                   <span className="text-[#9BA6B5]">Projeto: </span>
                   <span className="font-semibold text-white">
-                    {projects.find((p) => p.id === activeRecord.projectId)?.name || activeRecord.projectId || 'Padrão'}
+                    {projects.find((p) => p.id === activeRecord.projectId)?.name ||
+                      activeRecord.projectId ||
+                      'Padrão'}
                   </span>
                 </div>
                 <div className="truncate">
                   <span className="text-[#9BA6B5]">Data e hora: </span>
                   <span className="font-semibold text-white tabular-nums">
-                    {activeRecord.formattedTimestamp || new Date(activeRecord.timestamp).toLocaleString('pt-BR')}
+                    {activeRecord.formattedTimestamp ||
+                      new Date(activeRecord.timestamp).toLocaleString('pt-BR')}
                   </span>
                 </div>
               </div>
@@ -546,7 +840,8 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                 </div>
               </div>
 
-              {(activeRecord.originApiId === 'api_pagamento' || activeRecord.endpoint === '/v1/adquirente/autorizar') && (
+              {(activeRecord.originApiId === 'api_pagamento' ||
+                activeRecord.endpoint === '/v1/adquirente/autorizar') && (
                 <div className="px-2.5 py-1.5 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 flex items-center justify-between text-[11px] text-[#FBBF24]">
                   <div className="flex items-center gap-1.5">
                     <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00]" />
@@ -618,7 +913,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
             {/* SUB-TAB 1: REQUISIÇÃO */}
             {activeDetailTab === 'request' && (
               <div className="space-y-3">
-                {/* Collapsible Headers (2) */}
+                {/* Collapsible Headers */}
                 <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
                   <button
                     type="button"
@@ -631,21 +926,21 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                       }`}
                     />
                     <span>
-                      Headers ({Object.keys(activeRecord.requestHeaders).length})
+                      Headers ({Object.keys(activeRecord.requestHeaders || {}).length})
                     </span>
                   </button>
 
                   {headersOpen && (
                     <div className="px-3 pb-2.5 pt-1 border-t border-[#1E2736] divide-y divide-[#1E2736] text-[12px]">
-                      {Object.entries(activeRecord.requestHeaders).map(([k, v]) => (
+                      {Object.entries(activeRecord.requestHeaders || {}).map(([k, v]) => (
                         <div
                           key={k}
                           className="py-1.5 grid grid-cols-12 gap-2 items-center"
                         >
-                          <span className="col-span-5 text-[#9BA6B5] truncate">
+                          <span className="col-span-5 text-[#9BA6B5] truncate font-mono text-[11px]">
                             {k}
                           </span>
-                          <span className="col-span-7 text-white font-medium truncate">
+                          <span className="col-span-7 text-white font-medium truncate font-mono text-[11px]">
                             {v}
                           </span>
                         </div>
@@ -654,7 +949,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                   )}
                 </div>
 
-                {/* Collapsible Body (JSON) with Line Numbers */}
+                {/* Collapsible Body (JSON) */}
                 <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
                   <button
                     type="button"

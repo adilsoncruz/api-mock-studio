@@ -56,6 +56,7 @@ import {
   EntityStatusBadge,
   HttpMethodBadge,
 } from '../components/atoms/StudioBadges';
+import { groupIntoTraceSessions } from '../utils/tracing';
 
 interface StudioScenariosPageProps {
   scenarios: StudioScenario[];
@@ -262,6 +263,10 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
     if (!currentScenario) return [];
     return history.filter((h) => h.scenarioId === currentScenario.id);
   }, [history, currentScenario]);
+
+  const scenarioTraceSessions = useMemo(() => {
+    return groupIntoTraceSessions(scenarioHistory);
+  }, [scenarioHistory]);
 
   // Filtered scenarios for the Scenarios List view
   const filteredScenarios = useMemo(() => {
@@ -1711,72 +1716,139 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
       {/* ===================================================================== */}
       {activeTab === 'history' && (
         <div className="rounded-xl bg-[#0D1219] border border-[#1E2736] p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-white">
-                Histórico de Execuções ({scenarioHistory.length})
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <span>Histórico de Execuções</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-[#1F2937] text-[#9BA6B5] font-mono">
+                  {scenarioTraceSessions.length} fluxos / {scenarioHistory.length} requisições
+                </span>
               </h2>
               <p className="text-xs text-[#94A0AE] mt-0.5">
-                Execuções gravadas no MongoDB vinculadas a este cenário.
+                Execuções agrupadas ponta a ponta por Trace ID (isoladas contra concorrência).
               </p>
             </div>
           </div>
 
-          {scenarioHistory.length === 0 ? (
+          {scenarioTraceSessions.length === 0 ? (
             <div className="py-12 text-center text-xs text-[#94A0AE] space-y-2">
               <History className="w-10 h-10 text-[#FF7A00]/40 mx-auto" />
               <p>Nenhuma execução registrada para este cenário no MongoDB.</p>
             </div>
           ) : (
-            <div className="space-y-2">
-              {scenarioHistory.map((item) => {
-                const isMocked =
-                  item.executionMode === 'MOCKED' ||
-                  item.matchingResult === 'MATCHED' ||
-                  Boolean(item.selectedMockId);
-                const isSubRequest =
-                  item.endpoint === '/v1/adquirente/autorizar' ||
-                  item.originApiId === 'api_pagamento' ||
-                  item.integrationId === 'int_adquirente';
+            <div className="space-y-4">
+              {scenarioTraceSessions.map((session) => (
+                <div
+                  key={session.traceId}
+                  className="rounded-xl bg-[#111722] border border-[#222E40] overflow-hidden"
+                >
+                  {/* Trace Header */}
+                  <div className="px-4 py-2.5 bg-[#141C2B] border-b border-[#1E2736] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#FF850A] bg-[#2D1A0E] px-2.5 py-1 rounded-lg border border-[#FF7A00]/40">
+                        <GitBranch className="w-3.5 h-3.5" />
+                        {session.traceId}
+                      </span>
+                      <span className="text-[#64748B] text-[11px] font-mono">
+                        {new Date(session.startedAt).toLocaleString('pt-BR')}
+                      </span>
+                    </div>
 
-                return (
-                  <div
-                    key={item.id}
-                    className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs transition-all ${
-                      isSubRequest
-                        ? 'bg-[#15130A] border-[#F59E0B]/40 shadow-sm'
-                        : 'bg-[#111722] border-[#222E40]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center gap-2.5 font-mono">
-                      {isSubRequest && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40">
-                          <CornerDownRight className="w-3 h-3" />
-                          SUB-REQUEST
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      {session.status === 'SUCCESS' ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40">
+                          SUCESSO
                         </span>
-                      )}
-                      <HttpMethodBadge method={item.method} />
-                      <span className="font-bold text-white">{item.endpoint}</span>
-                      {isMocked ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40">
-                          <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
-                          MOCKADO {item.selectedMockId ? `(${item.selectedMockId})` : ''}
+                      ) : session.status === 'ERROR' ? (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#450A0A] text-[#F87171] border border-[#EF4444]/40">
+                          ERRO
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40">
-                          <Globe className="w-3 h-3 text-[#60A5FA]" />
-                          API REAL
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#451A03] text-[#FBBF24] border border-[#F59E0B]/40">
+                          PARCIAL
                         </span>
                       )}
-                      <span className="text-[#94A0AE]">HTTP {item.httpStatus}</span>
-                      <span className="text-[#94A0AE]">{item.durationMs}ms</span>
-                    </div>
-                    <div className="text-[#94A0AE] font-mono text-[11px]">
-                      {item.timestamp ? new Date(item.timestamp).toLocaleString('pt-BR') : '-'}
+                      <span className="text-[#9BA6B5]">{session.totalSteps} etapas</span>
+                      <span className="text-[#64748B]">•</span>
+                      <span className="text-[#4ADE80] font-semibold">{session.mockedCount} mocks</span>
+                      <span className="text-[#64748B]">•</span>
+                      <span className="text-[#60A5FA] font-semibold">{session.realCount} reais</span>
+                      <span className="text-[#64748B]">•</span>
+                      <span className="text-[#D0D7E2]">{session.durationMs} ms</span>
                     </div>
                   </div>
-                );
-              })}
+
+                  {/* Steps Tree */}
+                  <div className="p-3 divide-y divide-[#1A2332] space-y-1 text-xs">
+                    {session.steps.map((item, idx) => {
+                      const isMocked =
+                        item.executionMode === 'MOCKED' ||
+                        item.matchingResult === 'MATCHED' ||
+                        Boolean(item.selectedMockId);
+                      const isReal =
+                        item.executionMode === 'REAL_CALL' ||
+                        item.matchingResult === 'REAL_CALL' ||
+                        (!isMocked && item.executionMode !== 'INBOUND_ENTRY');
+                      const isSubRequest =
+                        item.endpoint === '/v1/adquirente/autorizar' ||
+                        item.originApiId === 'api_pagamento' ||
+                        item.integrationId === 'int_adquirente';
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={`pt-2 pb-2 px-3 rounded-lg flex flex-wrap items-center justify-between gap-2.5 transition-all hover:bg-[#161F2E] ${
+                            isSubRequest ? 'ml-6 border-l-2 border-l-[#FF7A00]/60' : ''
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isSubRequest ? (
+                              <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                            ) : (
+                              <span className="w-5 h-5 rounded-full bg-[#1F2937] text-[10px] font-bold text-[#9BA6B5] flex items-center justify-center shrink-0">
+                                {idx + 1}
+                              </span>
+                            )}
+
+                            <HttpMethodBadge method={item.method} />
+                            <span className="font-mono font-medium text-white text-[12px]">
+                              {item.endpoint}
+                            </span>
+
+                            {isMocked ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
+                                <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
+                                MOCKADO {item.selectedMockId ? `(${item.selectedMockId})` : ''}
+                              </span>
+                            ) : isReal ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                                <Globe className="w-3 h-3 text-[#60A5FA]" />
+                                API REAL
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
+                                <ArrowRight className="w-3 h-3 text-[#C084FC]" />
+                                ENTRADA
+                              </span>
+                            )}
+
+                            {isSubRequest && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-[#F59E0B]/20 text-[#FBBF24] border border-[#F59E0B]/40 whitespace-nowrap">
+                                SUB-REQ
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 font-mono text-[11px] text-[#9BA6B5]">
+                            <span>HTTP {item.httpStatus}</span>
+                            <span className="tabular-nums">{item.durationMs} ms</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

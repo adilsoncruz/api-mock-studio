@@ -58,6 +58,8 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.resolver.Resolve(pReq)
+	r.Header.Set("X-Trace-Id", pReq.TraceID)
+	w.Header().Set("X-Trace-Id", pReq.TraceID)
 
 	match, err := s.engine.Match(r.Context(), pReq)
 	if err != nil {
@@ -65,13 +67,15 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if match != nil && match.Matched {
-		log.Printf("[Egress] Mock resolved: %s (scenario: %s, method: %s, path: %s)",
-			match.MockID, pReq.ScenarioID, pReq.Method, pReq.Path)
+		log.Printf("[Egress] Mock resolved: %s (scenario: %s, trace: %s, method: %s, path: %s)",
+			match.MockID, pReq.ScenarioID, pReq.TraceID, pReq.Method, pReq.Path)
 		response.WriteMockResponse(r.Context(), w, match.Response)
 
 		// Record telemetry
 		if s.recorder != nil {
 			s.recorder.Record(recorder.TelemetryEvent{
+				TraceID:           pReq.TraceID,
+				ExecutionID:       pReq.TraceID,
 				ScenarioID:        pReq.ScenarioID,
 				ExecutionMode:     "MOCKED",
 				Method:            pReq.Method,
@@ -93,6 +97,8 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Record telemetry for real passthrough
 	if s.recorder != nil {
 		s.recorder.Record(recorder.TelemetryEvent{
+			TraceID:           pReq.TraceID,
+			ExecutionID:       pReq.TraceID,
 			ScenarioID:        pReq.ScenarioID,
 			ExecutionMode:     "REAL_CALL",
 			Method:            pReq.Method,

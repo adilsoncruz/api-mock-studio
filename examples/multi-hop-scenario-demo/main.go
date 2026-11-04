@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -18,6 +21,12 @@ const (
 	FraudPort          = ":8084" // Not started so fraud is strictly mocked
 	AcquirerPort       = ":8086" // Not started so acquirer is strictly mocked
 )
+
+func generateDemoTraceID() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("trace-%s", hex.EncodeToString(b))
+}
 
 func createProxiedClient(proxyStr string) *http.Client {
 	pURL, err := url.Parse(proxyStr)
@@ -36,14 +45,19 @@ func createProxiedClient(proxyStr string) *http.Client {
 func startStockService() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/estoque/", func(w http.ResponseWriter, r *http.Request) {
-		log.Printf("[StockService:8083] -> Real Stock Check for %s (Chamada REAL atendida)", r.URL.Path)
+		traceID := r.Header.Get("X-Trace-Id")
+		log.Printf("[StockService:8083] -> Real Stock Check for %s (Trace: %s, Chamada REAL atendida)", r.URL.Path, traceID)
 		w.Header().Set("Content-Type", "application/json")
+		if traceID != "" {
+			w.Header().Set("X-Trace-Id", traceID)
+		}
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"sku":        "PROD_IPHONE_15",
 			"status":     "REAL_ESTOQUE_CONFIRMADO",
 			"disponivel": true,
 			"armazem":    "CD_SAO_PAULO_REAL",
 			"atendidoEm": time.Now().Format(time.RFC3339),
+			"traceId":    traceID,
 		})
 	})
 
@@ -58,9 +72,16 @@ func startPaymentService(proxyClient *http.Client) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/pagamentos/processar", func(w http.ResponseWriter, r *http.Request) {
 		scenarioID := r.Header.Get("X-Scenario-Id")
-		log.Printf("[PaymentService:8082] -> Received payment request. Scenario: %q. Calling downstream Acquirer...", scenarioID)
+		traceID := r.Header.Get("X-Trace-Id")
+		if traceID == "" {
+			traceID = r.Header.Get("X-Correlation-Id")
+		}
+		if traceID == "" {
+			traceID = generateDemoTraceID()
+		}
+		log.Printf("[PaymentService:8082] -> Received payment request. Scenario: %q, Trace: %q. Calling downstream Acquirer...", scenarioID, traceID)
 
-		// Chama o serviço downstream de Adquirente na porta 8086 via Mock Proxy repassando o cenário
+		// Chama o serviço downstream de Adquirente na porta 8086 via Mock Proxy repassando o cenário e trace
 		acquirerPayload := map[string]interface{}{
 			"valor": 4500.00,
 			"metodo": "PIX",
@@ -77,6 +98,7 @@ func startPaymentService(proxyClient *http.Client) {
 		if scenarioID != "" {
 			downstreamReq.Header.Set("X-Scenario-Id", scenarioID)
 		}
+		downstreamReq.Header.Set("X-Trace-Id", traceID)
 
 		resp, err := proxyClient.Do(downstreamReq)
 		var acquirerResult map[string]interface{}
@@ -89,9 +111,11 @@ func startPaymentService(proxyClient *http.Client) {
 		}
 
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Trace-Id", traceID)
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"paymentId":           "pay_real_9988",
-			"paymentStatus":       "CONFIRMED",
+			"paymentId":          "pay_real_9988",
+			"paymentStatus":      "CONFIRMED",
+			"traceId":            traceID,
 			"downstreamAcquirer": acquirerResult,
 		})
 	})
@@ -107,8 +131,16 @@ func startCheckoutService(proxyClient *http.Client) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/checkout", func(w http.ResponseWriter, r *http.Request) {
 		scenarioID := r.Header.Get("X-Scenario-Id")
+		traceID := r.Header.Get("X-Trace-Id")
+		if traceID == "" {
+			traceID = r.Header.Get("X-Correlation-Id")
+		}
+		if traceID == "" {
+			traceID = generateDemoTraceID()
+		}
+
 		log.Printf("[CheckoutService:3000] ===================================================")
-		log.Printf("[CheckoutService:3000] Inbound /checkout with X-Scenario-Id: %q", scenarioID)
+		log.Printf("[CheckoutService:3000] Inbound /checkout with Scenario: %q, Trace: %q", scenarioID, traceID)
 
 		// ETAPA 1: Chamada Real ao Estoque (não mockado no cenário)
 		log.Println("[CheckoutService:3000] Step 1 -> GET http://localhost:8083/v1/estoque/PROD_IPHONE_15 (Real Passthrough)")
@@ -116,6 +148,7 @@ func startCheckoutService(proxyClient *http.Client) {
 		if scenarioID != "" {
 			stockReq.Header.Set("X-Scenario-Id", scenarioID)
 		}
+		stockReq.Header.Set("X-Trace-Id", traceID)
 		stockResp, err := proxyClient.Do(stockReq)
 		var stockData map[string]interface{}
 		if err == nil {
@@ -135,6 +168,7 @@ func startCheckoutService(proxyClient *http.Client) {
 		if scenarioID != "" {
 			fraudReq.Header.Set("X-Scenario-Id", scenarioID)
 		}
+		fraudReq.Header.Set("X-Trace-Id", traceID)
 		fraudResp, err := proxyClient.Do(fraudReq)
 		var fraudData map[string]interface{}
 		if err == nil {
@@ -154,6 +188,7 @@ func startCheckoutService(proxyClient *http.Client) {
 		if scenarioID != "" {
 			payReq.Header.Set("X-Scenario-Id", scenarioID)
 		}
+		payReq.Header.Set("X-Trace-Id", traceID)
 		payResp, err := proxyClient.Do(payReq)
 		var payData map[string]interface{}
 		if err == nil {
@@ -164,9 +199,11 @@ func startCheckoutService(proxyClient *http.Client) {
 
 		log.Printf("[CheckoutService:3000] All 3 steps executed! Returning consolidated response.")
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Trace-Id", traceID)
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"orderStatus": "ORDER_PROCESSED_SUCCESSFULLY",
 			"scenarioId":  scenarioID,
+			"traceId":     traceID,
 			"stepsSummary": map[string]interface{}{
 				"step1_estoque": map[string]interface{}{
 					"natureza": "CHAMADA_REAL_PASSTHROUGH",

@@ -58,6 +58,8 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.resolver.Resolve(pReq)
+	r.Header.Set("X-Trace-Id", pReq.TraceID)
+	w.Header().Set("X-Trace-Id", pReq.TraceID)
 
 	match, err := s.engine.Match(r.Context(), pReq)
 	if err != nil {
@@ -65,11 +67,13 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if match != nil && match.Matched {
-		log.Printf("[Ingress] Mock resolved: %s (status %d)", match.MockID, match.Response.StatusCode)
+		log.Printf("[Ingress] Mock resolved: %s (trace: %s, status %d)", match.MockID, pReq.TraceID, match.Response.StatusCode)
 		response.WriteMockResponse(r.Context(), w, match.Response)
 
 		if s.recorder != nil {
 			s.recorder.Record(recorder.TelemetryEvent{
+				TraceID:           pReq.TraceID,
+				ExecutionID:       pReq.TraceID,
 				ScenarioID:        pReq.ScenarioID,
 				ExecutionMode:     "MOCKED",
 				Method:            pReq.Method,

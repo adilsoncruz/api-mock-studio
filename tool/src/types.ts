@@ -304,6 +304,7 @@ export interface MatchInspectorEvaluationResult {
 
 export interface StudioRequestHistoryItem {
   id: string;
+  traceId?: string;
   executionId?: string;
   stepOrder?: number;
   executionMode?: 'INBOUND_ENTRY' | 'MOCKED' | 'REAL_CALL';
@@ -333,6 +334,19 @@ export interface StudioRequestHistoryItem {
   responseBody: string;
   diagnosticSummary: string;
   evaluatedRulesCount: number;
+}
+
+export interface StudioTraceSession {
+  traceId: string;
+  scenarioId?: string;
+  projectId?: string;
+  startedAt: string;
+  durationMs: number;
+  totalSteps: number;
+  mockedCount: number;
+  realCount: number;
+  status: 'SUCCESS' | 'ERROR' | 'PARTIAL';
+  steps: StudioRequestHistoryItem[];
 }
 
 export interface WorkspaceMember {

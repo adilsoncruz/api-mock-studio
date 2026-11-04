@@ -1204,9 +1204,21 @@ export function registerStudioRoutes(app: express.Express): void {
         body.integrationShortLabel ||
         (matchedInteg ? matchedInteg.name : (mode === 'INBOUND_ENTRY' ? 'Entrada (API em teste)' : 'Chamada Real (Propagado)'));
 
+      const reqHeaders = body.requestHeaders || {};
+      const resolvedTraceId =
+        body.traceId ||
+        body.executionId ||
+        reqHeaders['X-Trace-Id'] ||
+        reqHeaders['x-trace-id'] ||
+        reqHeaders['X-Correlation-Id'] ||
+        reqHeaders['x-correlation-id'] ||
+        reqHeaders['traceparent'] ||
+        `trace-${crypto.randomUUID().slice(0, 8)}`;
+
       const item: StudioRequestHistoryItem = {
         id: `req_${crypto.randomUUID().slice(0, 8)}`,
-        executionId: body.executionId || `exec_${crypto.randomUUID().slice(0, 8)}`,
+        traceId: resolvedTraceId,
+        executionId: resolvedTraceId,
         stepOrder: body.stepOrder ?? 1,
         executionMode: mode,
         timestamp: nowIsoStr,
@@ -1236,7 +1248,11 @@ export function registerStudioRoutes(app: express.Express): void {
         selectedMockId: body.selectedMockId,
         selectedMockName: body.selectedMockName,
         score: body.score ?? 0,
-        requestHeaders: body.requestHeaders || { 'X-Scenario-Id': scenarioId },
+        requestHeaders: {
+          'X-Scenario-Id': scenarioId,
+          'X-Trace-Id': resolvedTraceId,
+          ...reqHeaders,
+        },
         requestQuery: body.requestQuery || {},
         requestBody:
           typeof body.requestBody === 'string'

@@ -12,6 +12,8 @@ import (
 )
 
 type TelemetryEvent struct {
+	TraceID           string            `json:"traceId,omitempty"`
+	ExecutionID       string            `json:"executionId,omitempty"`
 	ScenarioID        string            `json:"scenarioId"`
 	ExecutionMode     string            `json:"executionMode"` // MOCKED, REAL_CALL, INBOUND_ENTRY
 	Method            string            `json:"method"`

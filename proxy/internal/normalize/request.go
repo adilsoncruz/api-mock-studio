@@ -19,6 +19,7 @@ type ProxyRequest struct {
 	Direction  Direction
 	ProjectID  string
 	ScenarioID string
+	TraceID    string
 	SessionID  string
 	Method     string
 	Scheme     string
