@@ -20,10 +20,10 @@ func randomID(prefix string) string {
 }
 
 type StudioHandler struct {
-	store *storage.MongoStore
+	store storage.Store
 }
 
-func NewStudioHandler(store *storage.MongoStore) *StudioHandler {
+func NewStudioHandler(store storage.Store) *StudioHandler {
 	return &StudioHandler{store: store}
 }
 

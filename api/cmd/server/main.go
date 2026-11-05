@@ -24,23 +24,23 @@ type Server struct {
 	integrations  map[string]domain.Integration
 	resolverSvc   *resolver.ResolverService
 	mockEngine    engine.MockEngine
-	mongoStore    *storage.MongoStore
+	store         storage.Store
 	studioHandler *StudioHandler
 	staticDir     string
 }
 
-func NewServer(mongoStore *storage.MongoStore, staticDir string) *Server {
+func NewServer(store storage.Store, staticDir string) *Server {
 	s := &Server{
 		scenarios:    make(map[string]domain.Scenario),
 		mocks:        make(map[string]domain.MockDefinition),
 		integrations: make(map[string]domain.Integration),
 		resolverSvc:  resolver.NewResolverService(resolver.DefaultWeights()),
 		mockEngine:   engine.NewDirectResponseEngine(),
-		mongoStore:   mongoStore,
+		store:        store,
 		staticDir:    staticDir,
 	}
-	if mongoStore != nil {
-		s.studioHandler = NewStudioHandler(mongoStore)
+	if store != nil {
+		s.studioHandler = NewStudioHandler(store)
 	}
 	return s
 }
@@ -301,9 +301,9 @@ func (s *Server) handleResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 1. Check MongoDB first if connected
-	if s.mongoStore != nil && req.ScenarioID != "" && req.Request.Method != "" {
-		matched, err := s.mongoStore.FindMatchingMock(r.Context(), req.ScenarioID, req.Request.Method, req.Request.Path)
+	// 1. Check Store first if connected
+	if s.store != nil && req.ScenarioID != "" && req.Request.Method != "" {
+		matched, err := s.store.FindMatchingMock(r.Context(), req.ScenarioID, req.Request.Method, req.Request.Path)
 		if err == nil && matched != nil {
 			var parsedBody any
 			if err := json.Unmarshal([]byte(matched.Response.Body), &parsedBody); err != nil {
@@ -398,29 +398,10 @@ func main() {
 		port = "3000"
 	}
 
-	mongoURI := os.Getenv("MONGODB_URI")
-	if mongoURI == "" {
-		mongoURI = "mongodb://localhost:27017"
-	}
-	mongoDBName := os.Getenv("MONGODB_DB_NAME")
-	if mongoDBName == "" {
-		mongoDBName = "scenario_mock_platform"
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	var mongoStore *storage.MongoStore
-	store, err := storage.NewMongoStore(ctx, mongoURI, mongoDBName)
-	if err != nil {
-		log.Printf("[WARN] MongoDB connection failed (%s/%s): %v. Running in-memory mode.", mongoURI, mongoDBName, err)
-	} else {
-		log.Printf("[INFO] Connected to MongoDB at %s/%s", mongoURI, mongoDBName)
-		mongoStore = store
-		defer func() {
-			_ = mongoStore.Close(context.Background())
-		}()
-	}
+	store := storage.NewStoreFromEnv(context.Background())
+	defer func() {
+		_ = store.Close(context.Background())
+	}()
 
 	staticDir := findStaticDir()
 	if staticDir != "" {
@@ -429,7 +410,7 @@ func main() {
 		log.Printf("[WARN] No dist folder found. Frontend SPA will not be served.")
 	}
 
-	srv := NewServer(mongoStore, staticDir)
+	srv := NewServer(store, staticDir)
 	log.Printf("[INFO] API Mock Studio Go Server running on http://0.0.0.0:%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, srv.routes()))
 }

@@ -16,6 +16,8 @@ type MongoStore struct {
 	db     *mongo.Database
 }
 
+var _ Store = (*MongoStore)(nil)
+
 func DefaultWorkspaceSettings() domain.WorkspaceSettingsConfig {
 	return domain.WorkspaceSettingsConfig{
 		WorkspaceName:                    "API Mock Studio Enterprise",
