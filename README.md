@@ -154,6 +154,43 @@ mock:
 ```
 > **Bypass em Produção:** Se `mock.enabled: false` (ou `MOCK_ENABLED=false`), o proxy desativa o Ingress/Egress e executa a aplicação 100% nativa sem qualquer interceptação. Zero alteração no Kubernetes de produção!
 
+#### Modo C: Configuração no Dockerfile da sua Aplicação
+
+Para empacotar o `mock-proxy` diretamente no container da sua aplicação (preservando o Access Group corporativo e sem alterar código), basta adicionar o binário e encapsular o `ENTRYPOINT`:
+
+```dockerfile
+# 1. Imagem base habitual da sua aplicação
+FROM node:20-alpine # ou openjdk:17, python:3.11-slim, golang:1.22, etc.
+
+WORKDIR /app
+
+# 2. Cópia dos arquivos da sua aplicação (inalterado)
+COPY package*.json ./
+RUN npm install --production
+COPY . .
+
+# 3. Copia o binário estático oficial do Mock Proxy (Multi-stage build)
+COPY --from=ghcr.io/scenario-mock/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
+
+# 4. Copia o arquivo mock-proxy.yml da aplicação
+COPY mock-proxy.yml ./
+
+# 5. Expõe a porta pública oficial do seu microsserviço (a mesma liberada no Access Group / K8s)
+EXPOSE 8080
+
+# 6. O wrapper encapsula o comando original:
+#    - Se mock.enabled: true  -> Intercepta entrada (:8080) e injeta HTTP_PROXY (:8085)
+#    - Se mock.enabled: false -> Executa a aplicação direta na porta :8080 (Bypass para Prod)
+ENTRYPOINT ["mock-proxy", "wrap", "--"]
+CMD ["node", "server.js"] # ou ["java", "-jar", "app.jar"], ["uvicorn", "main:app"], etc.
+```
+
+##### Exemplos Prontos no Repositório:
+- [Node.js Express Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/node-express/Dockerfile)
+- [Python FastAPI Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/python-fastapi/Dockerfile)
+- [Java Spring Boot Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/java-spring/Dockerfile)
+- [Go HTTP Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/go-http/Dockerfile)
+
 ### 4. Executar a Demonstração Multi-Hop
 Em um terceiro terminal:
 ```bash
