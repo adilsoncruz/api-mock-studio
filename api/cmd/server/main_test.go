@@ -8,11 +8,17 @@ import (
 	"testing"
 
 	"github.com/org/scenario-mock-platform/api/internal/domain"
+	"github.com/org/scenario-mock-platform/api/pkg/studio"
 )
 
 func TestServer_EndToEndScenarioAndMockResolution(t *testing.T) {
-	srv := NewServer(nil, "")
-	ts := httptest.NewServer(srv.routes())
+	handler, err := studio.NewHandler(studio.Options{
+		Config: studio.Config{StorageType: "memory"},
+	})
+	if err != nil {
+		t.Fatalf("failed to create studio handler: %v", err)
+	}
+	ts := httptest.NewServer(handler)
 	defer ts.Close()
 
 	// 0. Healthcheck Probe (/healthz)

@@ -1,0 +1,19 @@
+# ==============================================================================
+# Configuração do Studio da Plataforma de Mock
+# Sobrescrita por variáveis de ambiente (PORT, STORAGE_TYPE, MONGODB_URI, etc.)
+# ==============================================================================
+studio:
+  port: "8080"
+  storage:
+    # Opções: "mongodb" | "dynamodb" | "memory"
+    type: "memory" # "memory" roda 100% isolado sem exigir nenhum banco externo
+
+    mongodb:
+      uri: "mongodb://localhost:27017"
+      database: "scenario_mock_platform"
+
+    dynamodb:
+      table: "scenario_mock_platform"
+
+  # Diretório onde o frontend React compilado está localizado
+  staticDir: "./dist"

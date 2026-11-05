@@ -98,23 +98,65 @@ A plataforma adota uma abordagem **Zero-SDK via Mock Proxy**: nenhuma biblioteca
 ## Como Executar Rapidamente
 
 ### 1. Pré-requisitos
-- Node.js 20+ e npm
 - Go 1.22+
-- MongoDB rodando localmente na porta padrão (`localhost:27017`):
-  ```bash
-  # Iniciar MongoDB via Docker (se não tiver instalado localmente)
-  docker run -d -p 27017:27017 --name mongo-mock-studio mongo:7
-  ```
+- (Opcional) Node.js 20+ e npm (apenas se for alterar o frontend React em `tool/`)
+- (Opcional) MongoDB (`localhost:27017`) — caso não use banco externo, defina `STORAGE_TYPE=memory` para rodar 100% isolado em memória.
 
-### 2. Iniciar o Web Studio (Control Plane)
+### 2. Como Disponibilizar e Configurar a API do Studio (Control Plane)
+
+O Studio é um único servidor em Go de alta performance que atende a API REST e serve a interface visual React. Ele pode ser executado de duas formas:
+
+#### Opção A: Execução Direta / Binário Local
 ```bash
-# Instalar dependências
-npm install
+# Execução direta com MongoDB local:
+PORT=3001 go run ./api/cmd/server
 
-# Iniciar Control Plane na porta 3001
-PORT=3001 npm run dev
+# Ou em modo 100% memória (zero infraestrutura externa):
+PORT=3001 STORAGE_TYPE=memory go run ./api/cmd/server
 ```
 Acesse a interface em **http://localhost:3001**.
+
+#### Opção B: Integração em Projeto Go Corporativo (Padrão Enterprise / Fury / AWS)
+Se a sua empresa exige pipelines próprios, imagens base homologadas por InfoSec e repositório interno, você pode criar uma aplicação Go simples e apenas importar o módulo `pkg/studio`:
+
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"github.com/org/scenario-mock-platform/api/pkg/studio"
+)
+
+func main() {
+	// Lê configurações do arquivo studio.yml ou de variáveis de ambiente
+	cfg := studio.LoadConfig()
+
+	// Cria o http.Handler padrão do Studio (API REST + Frontend SPA embutido)
+	handler, err := studio.NewHandler(studio.Options{Config: cfg})
+	if err != nil {
+		log.Fatalf("Erro ao inicializar Studio: %v", err)
+	}
+
+	log.Printf("Studio rodando na porta :%s (banco: %s)...", cfg.Port, cfg.StorageType)
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, handler))
+}
+```
+> Veja o exemplo completo e Dockerfile corporativo em [examples/corporate-studio-starter/](file:///Users/adilsoncruz/projects/api-mock-studio/examples/corporate-studio-starter/).
+
+#### Como o Usuário / Administrador Configura o Studio
+
+Você pode configurar via arquivo `studio.yml` ou variáveis de ambiente (as variáveis de ambiente têm precedência):
+
+| Variável de Ambiente | Campo no `studio.yml` | Valor Padrão | Descrição |
+| :--- | :--- | :--- | :--- |
+| `PORT` | `studio.port` | `3000` | Porta HTTP do servidor Studio |
+| `STORAGE_TYPE` | `studio.storage.type` | `mongodb` | Engine de persistência (`mongodb`, `dynamodb`, `memory`) |
+| `MONGODB_URI` | `studio.storage.mongodb.uri` | `mongodb://localhost:27017` | URI de conexão do MongoDB |
+| `MONGODB_DB_NAME` | `studio.storage.mongodb.database` | `scenario_mock_platform` | Nome do banco no MongoDB |
+| `DYNAMODB_TABLE` | `studio.storage.dynamodb.table` | `scenario_mock_platform` | Tabela Single-Table no DynamoDB / Fury NoSQL |
+| `STATIC_DIR` | `studio.staticDir` | `./dist` | Caminho dos arquivos estáticos compilados do React |
 
 ### 3. Como Configurar o Mock Proxy na sua Aplicação (Padrão Oficial)
 
