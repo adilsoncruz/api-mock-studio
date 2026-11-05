@@ -147,16 +147,41 @@ func main() {
 
 #### Como o Usuário / Administrador Configura o Studio
 
-Você pode configurar via arquivo `studio.yml` ou variáveis de ambiente (as variáveis de ambiente têm precedência):
+Configure via `studio.yml` ou variáveis de ambiente. Defina apenas os parâmetros do banco que a sua empresa utiliza (um ou outro):
 
-| Variável de Ambiente | Campo no `studio.yml` | Valor Padrão | Descrição |
+```yaml
+# Escolha apenas UM tipo de banco:
+
+# Se for In-Memory (Zero dependências):
+studio:
+  port: "8080"
+  storage:
+    type: "memory"
+
+# OU se a empresa usa MongoDB:
+# studio:
+#   port: "8080"
+#   storage:
+#     type: "mongodb"
+#     uri: "mongodb://cluster.internal:27017"
+#     database: "scenario_mock_platform"
+
+# OU se a empresa usa DynamoDB / Fury NoSQL:
+# studio:
+#   port: "8080"
+#   storage:
+#     type: "dynamodb"
+#     table: "scenario_mock_platform"
+```
+
+| Variável de Ambiente | Campo no `studio.yml` | Uso | Descrição |
 | :--- | :--- | :--- | :--- |
-| `PORT` | `studio.port` | `3000` | Porta HTTP do servidor Studio |
-| `STORAGE_TYPE` | `studio.storage.type` | `mongodb` | Engine de persistência (`mongodb`, `dynamodb`, `memory`) |
-| `MONGODB_URI` | `studio.storage.mongodb.uri` | `mongodb://localhost:27017` | URI de conexão do MongoDB |
-| `MONGODB_DB_NAME` | `studio.storage.mongodb.database` | `scenario_mock_platform` | Nome do banco no MongoDB |
-| `DYNAMODB_TABLE` | `studio.storage.dynamodb.table` | `scenario_mock_platform` | Tabela Single-Table no DynamoDB / Fury NoSQL |
-| `STATIC_DIR` | `studio.staticDir` | `./dist` | Caminho dos arquivos estáticos compilados do React |
+| `PORT` | `studio.port` | Comum | Porta HTTP (default: `3000`) |
+| `STORAGE_TYPE` | `studio.storage.type` | Comum | `memory`, `mongodb` ou `dynamodb` |
+| `MONGODB_URI` | `studio.storage.uri` | Se MongoDB | URI de conexão do cluster |
+| `MONGODB_DB_NAME` | `studio.storage.database` | Se MongoDB | Nome da base de dados |
+| `DYNAMODB_TABLE` | `studio.storage.table` | Se DynamoDB | Nome da tabela Single-Table |
+| `STATIC_DIR` | `studio.staticDir` | Opcional | Pasta dos assets React (default: `./dist`) |
 
 ### 3. Como Configurar o Mock Proxy na sua Aplicação (Padrão Oficial)
 

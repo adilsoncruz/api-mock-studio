@@ -9,7 +9,12 @@ import (
 )
 
 type StorageConfig struct {
-	Type     string         `yaml:"type" json:"type"`
+	Type     string `yaml:"type" json:"type"`
+	URI      string `yaml:"uri" json:"uri"`           // Para MongoDB
+	Database string `yaml:"database" json:"database"` // Para MongoDB
+	Table    string `yaml:"table" json:"table"`       // Para DynamoDB
+
+	// Suporte retrocompatível com blocos aninhados opcionais
 	MongoDB  MongoDBConfig  `yaml:"mongodb" json:"mongodb"`
 	DynamoDB DynamoDBConfig `yaml:"dynamodb" json:"dynamodb"`
 }
@@ -79,17 +84,24 @@ func LoadConfig() Config {
 				if parsed.Studio.Port != "" {
 					cfg.Port = parsed.Studio.Port
 				}
-				if parsed.Studio.Storage.Type != "" {
-					cfg.StorageType = parsed.Studio.Storage.Type
+				st := parsed.Studio.Storage
+				if st.Type != "" {
+					cfg.StorageType = st.Type
 				}
-				if parsed.Studio.Storage.MongoDB.URI != "" {
-					cfg.MongoURI = parsed.Studio.Storage.MongoDB.URI
+				if st.URI != "" {
+					cfg.MongoURI = st.URI
+				} else if st.MongoDB.URI != "" {
+					cfg.MongoURI = st.MongoDB.URI
 				}
-				if parsed.Studio.Storage.MongoDB.Database != "" {
-					cfg.MongoDBName = parsed.Studio.Storage.MongoDB.Database
+				if st.Database != "" {
+					cfg.MongoDBName = st.Database
+				} else if st.MongoDB.Database != "" {
+					cfg.MongoDBName = st.MongoDB.Database
 				}
-				if parsed.Studio.Storage.DynamoDB.Table != "" {
-					cfg.DynamoDBTable = parsed.Studio.Storage.DynamoDB.Table
+				if st.Table != "" {
+					cfg.DynamoDBTable = st.Table
+				} else if st.DynamoDB.Table != "" {
+					cfg.DynamoDBTable = st.DynamoDB.Table
 				}
 				if parsed.Studio.StaticDir != "" {
 					cfg.StaticDir = parsed.Studio.StaticDir
