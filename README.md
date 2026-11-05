@@ -116,47 +116,14 @@ PORT=3001 npm run dev
 ```
 Acesse a interface em **http://localhost:3001**.
 
-### 3. Iniciar o Mock Proxy
+### 3. Como Configurar o Mock Proxy na sua Aplicação (Padrão Oficial)
 
-#### Modo A: Standalone (Daemon Central)
-Em outro terminal:
-```bash
-cd proxy
-go build -o bin/mock-proxy ./cmd/mock-proxy
-./bin/mock-proxy -config configs/config.yaml
-```
-O proxy iniciará:
-- **Egress Forward Proxy:** `http://localhost:8085` (utilizado por `HTTP_PROXY`)
-- **Ingress Reverse Proxy:** `http://localhost:8090`
+O Mock Proxy é adicionado diretamente ao container da sua aplicação via **Port-Shift Ingress Wrapper**.
+Isso elimina qualquer alteração no código da aplicação e **preserva 100% dos Access Groups corporativos** (ex: AWS Security Groups, Mercado Livre Fury, Istio mTLS).
 
-#### Modo B: Modo Wrapper (`mock-proxy wrap` — Encapsulamento de API)
-Encapsula qualquer aplicação em qualquer linguagem sem alterar código ou Access Groups:
-```bash
-# Executa lendo automaticamente o arquivo mock-proxy.yml do diretório:
-mock-proxy wrap -- node server.js
-```
-Também suporta parâmetros explícitos na CLI:
-```bash
-mock-proxy wrap --port 8080 --app-port 8081 -- node server.js
-```
+#### Configuração no Dockerfile
 
-##### Arquivo `mock-proxy.yml` (Configuração Local por Serviço):
-```yaml
-mock:
-  enabled: true                    # Em produção: altere para false para bypass nativo
-  studioUrl: "http://localhost:3001"
-  projectId: "proj_demo"
-  ingress:
-    publicPort: 8080               # Porta pública chamada pelos clientes externos
-    appPort: 8081                  # Porta interna da aplicação
-  egress:
-    port: 8085                     # Interceptação de saída via HTTP_PROXY
-```
-> **Bypass em Produção:** Se `mock.enabled: false` (ou `MOCK_ENABLED=false`), o proxy desativa o Ingress/Egress e executa a aplicação 100% nativa sem qualquer interceptação. Zero alteração no Kubernetes de produção!
-
-#### Modo C: Configuração no Dockerfile da sua Aplicação
-
-Para empacotar o `mock-proxy` diretamente no container da sua aplicação (preservando o Access Group corporativo e sem alterar código), basta adicionar o binário e encapsular o `ENTRYPOINT`:
+Adicione apenas duas linhas ao Dockerfile existente de qualquer microsserviço:
 
 ```dockerfile
 # 1. Imagem base habitual da sua aplicação
@@ -164,7 +131,7 @@ FROM node:20-alpine # ou openjdk:17, python:3.11-slim, golang:1.22, etc.
 
 WORKDIR /app
 
-# 2. Cópia dos arquivos da sua aplicação (inalterado)
+# 2. Cópia habitual do código e dependências
 COPY package*.json ./
 RUN npm install --production
 COPY . .
@@ -175,21 +142,38 @@ COPY --from=ghcr.io/scenario-mock/mock-proxy:latest /app/mock-proxy /usr/local/b
 # 4. Copia o arquivo mock-proxy.yml da aplicação
 COPY mock-proxy.yml ./
 
-# 5. Expõe a porta pública oficial do seu microsserviço (a mesma liberada no Access Group / K8s)
+# 5. Expõe a porta pública original do seu microsserviço (a mesma liberada no Access Group / K8s)
 EXPOSE 8080
 
-# 6. O wrapper encapsula o comando original:
+# 6. O wrapper encapsula a inicialização:
 #    - Se mock.enabled: true  -> Intercepta entrada (:8080) e injeta HTTP_PROXY (:8085)
-#    - Se mock.enabled: false -> Executa a aplicação direta na porta :8080 (Bypass para Prod)
+#    - Se mock.enabled: false -> Executa a aplicação direta na porta :8080 (Bypass para Produção)
 ENTRYPOINT ["mock-proxy", "wrap", "--"]
 CMD ["node", "server.js"] # ou ["java", "-jar", "app.jar"], ["uvicorn", "main:app"], etc.
 ```
 
-##### Exemplos Prontos no Repositório:
+#### Arquivo `mock-proxy.yml` (no repositório da aplicação):
+```yaml
+mock:
+  enabled: true                    # Em produção: altere para false para bypass nativo
+  studioUrl: "http://localhost:3001"
+  projectId: "proj_demo"
+  ingress:
+    publicPort: 8080               # Porta pública chamada pelos clientes externos
+    appPort: 8081                  # Porta interna onde a aplicação roda
+  egress:
+    port: 8085                     # Interceptação de saída via HTTP_PROXY
+```
+
+> **Bypass Automático em Produção:** Se `mock.enabled: false` (ou variável de ambiente `MOCK_ENABLED=false`), o wrapper desativa completamente o proxy e executa a aplicação direta na porta `:8080`. **Zero overhead e zero alteração nos manifestos Kubernetes entre Homologação e Produção.**
+
+##### Exemplos Prontos por Stack:
 - [Node.js Express Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/node-express/Dockerfile)
 - [Python FastAPI Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/python-fastapi/Dockerfile)
 - [Java Spring Boot Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/java-spring/Dockerfile)
 - [Go HTTP Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/examples/mock-proxy-demos/go-http/Dockerfile)
+
+*(Opcional / Teste Local sem Docker: você também pode rodar o binário diretamente via CLI com `mock-proxy wrap -- node server.js`)*
 
 ### 4. Executar a Demonstração Multi-Hop
 Em um terceiro terminal:
