@@ -152,13 +152,24 @@ Configure via `studio.yml` ou variáveis de ambiente. Defina apenas os parâmetr
 ```yaml
 # Escolha apenas UM tipo de banco:
 
-# Se for In-Memory (Zero dependências):
+# 1. Se a empresa usa Gateway HTTP / NoSQL Corporativo (Repassa Auth da VPN/SSO sem salvar token):
 studio:
   port: "8080"
   storage:
-    type: "memory"
+    type: "http"
+    baseUrl: "https://nosql-gateway.internal.empresa.com/v1"
+    forwardHeaders:
+      - "Authorization"
+      - "X-User-Token"
+      - "Cookie"
 
-# OU se a empresa usa MongoDB:
+# 2. OU se for In-Memory (Zero dependências):
+# studio:
+#   port: "8080"
+#   storage:
+#     type: "memory"
+
+# 3. OU se a empresa usa MongoDB:
 # studio:
 #   port: "8080"
 #   storage:
@@ -166,7 +177,7 @@ studio:
 #     uri: "mongodb://cluster.internal:27017"
 #     database: "scenario_mock_platform"
 
-# OU se a empresa usa DynamoDB / Fury NoSQL:
+# 4. OU se a empresa usa DynamoDB / Fury NoSQL:
 # studio:
 #   port: "8080"
 #   storage:
@@ -177,7 +188,9 @@ studio:
 | Variável de Ambiente | Campo no `studio.yml` | Uso | Descrição |
 | :--- | :--- | :--- | :--- |
 | `PORT` | `studio.port` | Comum | Porta HTTP (default: `3000`) |
-| `STORAGE_TYPE` | `studio.storage.type` | Comum | `memory`, `mongodb` ou `dynamodb` |
+| `STORAGE_TYPE` | `studio.storage.type` | Comum | `http`, `memory`, `mongodb` ou `dynamodb` |
+| `STORAGE_HTTP_URL` | `studio.storage.baseUrl` | Se HTTP | URL do gateway NoSQL corporativo |
+| `FORWARD_HEADERS` | `studio.storage.forwardHeaders` | Se HTTP | Headers repassados do usuário (ex: `Authorization,Cookie`) |
 | `MONGODB_URI` | `studio.storage.uri` | Se MongoDB | URI de conexão do cluster |
 | `MONGODB_DB_NAME` | `studio.storage.database` | Se MongoDB | Nome da base de dados |
 | `DYNAMODB_TABLE` | `studio.storage.table` | Se DynamoDB | Nome da tabela Single-Table |

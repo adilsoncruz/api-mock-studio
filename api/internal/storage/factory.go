@@ -29,6 +29,14 @@ func NewStoreFromEnv(ctx context.Context) Store {
 		log.Printf("[INFO] Storage Engine: DynamoDBStore (table: %s)", tableName)
 		return NewDynamoDBStore(nil, tableName)
 
+	case "http", "rest", "gateway":
+		httpURL := os.Getenv("STORAGE_HTTP_URL")
+		if httpURL == "" {
+			httpURL = "http://localhost:9099"
+		}
+		log.Printf("[INFO] Storage Engine: HTTPStore (remote endpoint: %s)", httpURL)
+		return NewHTTPStore(httpURL, 5*time.Second)
+
 	case "mongodb", "mongo":
 		mongoURI := os.Getenv("MONGODB_URI")
 		if mongoURI == "" {

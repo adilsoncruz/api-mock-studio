@@ -9,14 +9,24 @@ import (
 )
 
 type StorageConfig struct {
-	Type     string `yaml:"type" json:"type"`
-	URI      string `yaml:"uri" json:"uri"`           // Para MongoDB
-	Database string `yaml:"database" json:"database"` // Para MongoDB
-	Table    string `yaml:"table" json:"table"`       // Para DynamoDB
+	Type           string   `yaml:"type" json:"type"`
+	URI            string   `yaml:"uri" json:"uri"`                       // Para MongoDB
+	Database       string   `yaml:"database" json:"database"`             // Para MongoDB
+	Table          string   `yaml:"table" json:"table"`                   // Para DynamoDB
+	BaseURL        string   `yaml:"baseUrl" json:"baseUrl"`               // Para HTTP
+	ForwardHeaders []string `yaml:"forwardHeaders" json:"forwardHeaders"` // Headers repassados dinamicamente
+	TimeoutMs      int      `yaml:"timeoutMs" json:"timeoutMs"`
 
 	// Suporte retrocompatível com blocos aninhados opcionais
-	MongoDB  MongoDBConfig  `yaml:"mongodb" json:"mongodb"`
-	DynamoDB DynamoDBConfig `yaml:"dynamodb" json:"dynamodb"`
+	MongoDB  MongoDBConfig     `yaml:"mongodb" json:"mongodb"`
+	DynamoDB DynamoDBConfig    `yaml:"dynamodb" json:"dynamodb"`
+	HTTP     HTTPStorageConfig `yaml:"http" json:"http"`
+}
+
+type HTTPStorageConfig struct {
+	BaseURL        string   `yaml:"baseUrl" json:"baseUrl"`
+	ForwardHeaders []string `yaml:"forwardHeaders" json:"forwardHeaders"`
+	TimeoutMs      int      `yaml:"timeoutMs" json:"timeoutMs"`
 }
 
 type MongoDBConfig struct {
@@ -37,23 +47,28 @@ type StudioConfigFile struct {
 }
 
 type Config struct {
-	Port          string
-	StorageType   string
-	MongoURI      string
-	MongoDBName   string
-	DynamoDBTable string
-	StaticDir     string
+	Port           string
+	StorageType    string
+	MongoURI       string
+	MongoDBName    string
+	DynamoDBTable  string
+	HTTPBaseURL    string
+	HTTPTimeoutMs  int
+	ForwardHeaders []string
+	StaticDir      string
 }
 
 // DefaultConfig returns safe fallback defaults
 func DefaultConfig() Config {
 	return Config{
-		Port:          "3000",
-		StorageType:   "mongodb",
-		MongoURI:      "mongodb://localhost:27017",
-		MongoDBName:   "scenario_mock_platform",
-		DynamoDBTable: "scenario_mock_platform",
-		StaticDir:     findDefaultStaticDir(),
+		Port:           "3000",
+		StorageType:    "mongodb",
+		MongoURI:       "mongodb://localhost:27017",
+		MongoDBName:    "scenario_mock_platform",
+		DynamoDBTable:  "scenario_mock_platform",
+		HTTPTimeoutMs:  5000,
+		ForwardHeaders: []string{"Authorization", "X-User-Token", "X-User-Email", "Cookie"},
+		StaticDir:      findDefaultStaticDir(),
 	}
 }
 
@@ -103,6 +118,21 @@ func LoadConfig() Config {
 				} else if st.DynamoDB.Table != "" {
 					cfg.DynamoDBTable = st.DynamoDB.Table
 				}
+				if st.BaseURL != "" {
+					cfg.HTTPBaseURL = st.BaseURL
+				} else if st.HTTP.BaseURL != "" {
+					cfg.HTTPBaseURL = st.HTTP.BaseURL
+				}
+				if len(st.ForwardHeaders) > 0 {
+					cfg.ForwardHeaders = st.ForwardHeaders
+				} else if len(st.HTTP.ForwardHeaders) > 0 {
+					cfg.ForwardHeaders = st.HTTP.ForwardHeaders
+				}
+				if st.TimeoutMs > 0 {
+					cfg.HTTPTimeoutMs = st.TimeoutMs
+				} else if st.HTTP.TimeoutMs > 0 {
+					cfg.HTTPTimeoutMs = st.HTTP.TimeoutMs
+				}
 				if parsed.Studio.StaticDir != "" {
 					cfg.StaticDir = parsed.Studio.StaticDir
 				}
@@ -126,6 +156,22 @@ func LoadConfig() Config {
 	}
 	if tbl := os.Getenv("DYNAMODB_TABLE"); tbl != "" {
 		cfg.DynamoDBTable = tbl
+	}
+	if hUrl := os.Getenv("STORAGE_HTTP_URL"); hUrl != "" {
+		cfg.HTTPBaseURL = hUrl
+	}
+	if fwd := os.Getenv("FORWARD_HEADERS"); fwd != "" {
+		parts := strings.Split(fwd, ",")
+		headers := make([]string, 0, len(parts))
+		for _, part := range parts {
+			trimmed := strings.TrimSpace(part)
+			if trimmed != "" {
+				headers = append(headers, trimmed)
+			}
+		}
+		if len(headers) > 0 {
+			cfg.ForwardHeaders = headers
+		}
 	}
 	if sd := os.Getenv("STATIC_DIR"); sd != "" {
 		cfg.StaticDir = sd

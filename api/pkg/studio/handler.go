@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -32,6 +33,17 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
+// writeStoreError preserva 401/403 vindos do gateway de storage (ex: token VPN/SSO expirado),
+// permitindo ao frontend pedir novo login em vez de exibir erro genérico 500.
+func writeStoreError(w http.ResponseWriter, err error) {
+	var up *storage.ErrUpstreamStatus
+	if errors.As(err, &up) && (up.Status == http.StatusUnauthorized || up.Status == http.StatusForbidden) {
+		writeJSON(w, up.Status, map[string]string{"error": "STORAGE_AUTH_REJECTED", "detail": up.Body})
+		return
+	}
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+}
+
 type Options struct {
 	Config      Config
 	CustomStore storage.Store // Permite injetar um adapter NoSQL proprietário da empresa
@@ -44,14 +56,15 @@ type Server struct {
 	integrations map[string]domain.Integration
 	resolverSvc  *resolver.ResolverService
 	mockEngine   engine.MockEngine
-	store        storage.Store
-	staticDir    string
+	store          storage.Store
+	staticDir      string
+	forwardHeaders []string
 }
 
 // NewHandler cria e retorna um http.Handler completo pronto para ser montado em qualquer servidor Go
 func NewHandler(opts Options) (http.Handler, error) {
 	cfg := opts.Config
-	if cfg.Port == "" {
+	if cfg.Port == "" && cfg.StorageType == "" {
 		cfg = LoadConfig()
 	}
 
@@ -68,8 +81,9 @@ func NewHandler(opts Options) (http.Handler, error) {
 		integrations: make(map[string]domain.Integration),
 		resolverSvc:  resolver.NewResolverService(resolver.DefaultWeights()),
 		mockEngine:   engine.NewDirectResponseEngine(),
-		store:        store,
-		staticDir:    cfg.StaticDir,
+		store:          store,
+		staticDir:      cfg.StaticDir,
+		forwardHeaders: cfg.ForwardHeaders,
 	}
 
 	return srv.routes(), nil
@@ -88,6 +102,11 @@ func initStore(cfg Config) storage.Store {
 		}
 		log.Printf("[INFO] Studio Storage Engine: DynamoDBStore (table: %s)", tbl)
 		return storage.NewDynamoDBStore(nil, tbl)
+
+	case "http", "rest", "gateway":
+		timeout := time.Duration(cfg.HTTPTimeoutMs) * time.Millisecond
+		log.Printf("[INFO] Studio Storage Engine: HTTPStore (baseUrl: %s, forwardHeaders: %v)", cfg.HTTPBaseURL, cfg.ForwardHeaders)
+		return storage.NewHTTPStore(cfg.HTTPBaseURL, timeout)
 
 	case "mongodb", "mongo":
 		fallthrough
@@ -204,6 +223,19 @@ func (s *Server) wrapMiddleware(handler http.Handler) http.Handler {
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusOK)
 			return
+		}
+
+		// Captura os headers de autenticação do usuário (VPN/SSO) para repasse ao storage
+		if len(s.forwardHeaders) > 0 {
+			fwd := make(map[string]string, len(s.forwardHeaders))
+			for _, name := range s.forwardHeaders {
+				if v := r.Header.Get(name); v != "" {
+					fwd[name] = v
+				}
+			}
+			if len(fwd) > 0 {
+				r = r.WithContext(storage.WithForwardedHeaders(r.Context(), fwd))
+			}
 		}
 
 		// API routes or Probes
@@ -439,7 +471,7 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	mocks, err := s.store.ListMocks(ctx)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 
@@ -503,7 +535,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	data, err := s.store.GetBootstrap(ctx)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -527,7 +559,7 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.store.CreateProject(r.Context(), p)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -543,7 +575,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	p.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	res, err := s.store.UpdateProject(r.Context(), id, p)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -552,7 +584,7 @@ func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteProject(r.Context(), id); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -576,7 +608,7 @@ func (s *Server) handleCreateApi(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.store.CreateApi(r.Context(), a)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -592,7 +624,7 @@ func (s *Server) handleUpdateApi(w http.ResponseWriter, r *http.Request) {
 	a.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	res, err := s.store.UpdateApi(r.Context(), id, a)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -601,7 +633,7 @@ func (s *Server) handleUpdateApi(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteApi(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteApi(r.Context(), id); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -646,7 +678,7 @@ func (s *Server) handleStudioCreateScenario(w http.ResponseWriter, r *http.Reque
 	}
 	res, err := s.store.CreateScenario(r.Context(), sc)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -662,7 +694,7 @@ func (s *Server) handleStudioUpdateScenario(w http.ResponseWriter, r *http.Reque
 	sc.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	res, err := s.store.UpdateScenario(r.Context(), id, sc)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -684,7 +716,7 @@ func (s *Server) handleDuplicateScenario(w http.ResponseWriter, r *http.Request)
 	dup.UpdatedAt = now
 	res, err := s.store.CreateScenario(ctx, dup)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -693,7 +725,7 @@ func (s *Server) handleDuplicateScenario(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleStudioDeleteScenario(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteScenario(r.Context(), id); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -721,7 +753,7 @@ func (s *Server) handleStudioCreateMock(w http.ResponseWriter, r *http.Request) 
 	}
 	res, err := s.store.CreateMock(r.Context(), m)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -741,7 +773,7 @@ func (s *Server) handleStudioUpdateMock(w http.ResponseWriter, r *http.Request) 
 	}
 	res, err := s.store.UpdateMock(r.Context(), id, m)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -763,7 +795,7 @@ func (s *Server) handleDuplicateMock(w http.ResponseWriter, r *http.Request) {
 	dup.UpdatedAt = now
 	res, err := s.store.CreateMock(ctx, dup)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -772,7 +804,7 @@ func (s *Server) handleDuplicateMock(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleStudioDeleteMock(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteMock(r.Context(), id); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -782,7 +814,7 @@ func (s *Server) handleStudioDeleteMock(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleListHistory(w http.ResponseWriter, r *http.Request) {
 	list, err := s.store.ListHistory(r.Context(), 100)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, list)
@@ -830,7 +862,7 @@ func (s *Server) handleRecordTelemetry(w http.ResponseWriter, r *http.Request) {
 
 	res, err := s.store.InsertHistoryItem(r.Context(), item)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -846,7 +878,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.store.UpdateUser(r.Context(), id, u)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
@@ -855,7 +887,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteUser(r.Context(), id); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -874,7 +906,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 	inv.Status = "Pendente"
 	res, err := s.store.CreateInvitation(r.Context(), inv)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, res)
@@ -883,7 +915,7 @@ func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleDeleteInvitation(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if err := s.store.DeleteInvitation(r.Context(), id); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -897,7 +929,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := s.store.UpdateSettings(r.Context(), cfg)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		writeStoreError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

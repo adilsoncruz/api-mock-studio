@@ -7,13 +7,26 @@ studio:
   staticDir: "./dist"
 
   # ----------------------------------------------------------------------------
-  # OPÇÃO 1: In-Memory (Zero dependências externas, ideal para dev local/CI)
+  # OPÇÃO 1: Gateway HTTP / NoSQL Corporativo (Repassa Auth Header da VPN/SSO)
+  # Zero tokens estáticos salvos no arquivo!
+  # ----------------------------------------------------------------------------
+  # storage:
+  #   type: "http"
+  #   baseUrl: "https://nosql-gateway.internal.empresa.com/v1"
+  #   forwardHeaders:
+  #     - "Authorization"
+  #     - "X-User-Token"
+  #     - "X-User-Email"
+  #     - "Cookie"
+
+  # ----------------------------------------------------------------------------
+  # OPÇÃO 2: In-Memory (Zero dependências externas, ideal para dev local/CI)
   # ----------------------------------------------------------------------------
   storage:
     type: "memory"
 
   # ----------------------------------------------------------------------------
-  # OPÇÃO 2: MongoDB (se a empresa utiliza cluster MongoDB ou DocumentDB)
+  # OPÇÃO 3: MongoDB (se a empresa utiliza cluster MongoDB ou DocumentDB)
   # ----------------------------------------------------------------------------
   # storage:
   #   type: "mongodb"
@@ -21,7 +34,7 @@ studio:
   #   database: "scenario_mock_platform"
 
   # ----------------------------------------------------------------------------
-  # OPÇÃO 3: DynamoDB / Fury NoSQL (se a empresa utiliza AWS ou Mercado Livre)
+  # OPÇÃO 4: DynamoDB / Fury NoSQL (se a empresa utiliza AWS ou Mercado Livre)
   # ----------------------------------------------------------------------------
   # storage:
   #   type: "dynamodb"
