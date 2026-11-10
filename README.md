@@ -102,52 +102,40 @@ A plataforma adota uma abordagem **Zero-SDK via Mock Proxy**: nenhuma biblioteca
 - (Opcional) Node.js 20+ e npm (apenas se for alterar o frontend React em `tool/`)
 - (Opcional) MongoDB (`localhost:27017`) — caso não use banco externo, defina `STORAGE_TYPE=memory` para rodar 100% isolado em memória.
 
-### 2. Como Disponibilizar e Configurar a API do Studio (Control Plane)
+### 2. Studio API (Control Plane — Serviço Independente)
 
-O Studio é um único servidor em Go de alta performance que atende a API REST e serve a interface visual React. Ele pode ser executado de duas formas:
+> **Dois Recursos Separados:**
+> 1. **Studio API (Control Plane):** Serviço REST centralizado que sobe no seu **próprio container isolado**, gerenciando cenários, mocks, histórico e interface visual. Fica totalmente fora do proxy e fora das aplicações.
+> 2. **Mock Proxy (Data Plane):** Proxy leve que roda dentro do container da sua aplicação interceptando tráfego e consumindo a Studio API via HTTP (`studioUrl`).
 
-#### Opção A: Execução Direta / Binário Local
+#### Como Subir o Container da Studio API
+
+Utilize o [Dockerfile](file:///Users/adilsoncruz/projects/api-mock-studio/Dockerfile) na raiz do projeto para criar o container da API do Studio:
+
 ```bash
-# Execução direta com MongoDB local:
+# 1. Build da imagem isolada do Studio (compila frontend React e backend Go)
+docker build -t api-mock-studio:latest .
+
+# 2. Executar o container como serviço independente:
+docker run -d --name studio-api \
+  -p 3001:3001 \
+  -e STORAGE_TYPE=mongodb \
+  -e MONGODB_URI=mongodb://meu-mongo:27017 \
+  api-mock-studio:latest
+
+# Ou em modo 100% memória (zero infraestrutura externa de banco):
+docker run -d --name studio-api -p 3001:3001 -e STORAGE_TYPE=memory api-mock-studio:latest
+```
+Acesse a interface em **http://localhost:3001** e a API REST em **http://localhost:3001/api/...**.
+
+#### Execução Local Direta (Dev)
+```bash
 PORT=3001 go run ./api/cmd/server
-
-# Ou em modo 100% memória (zero infraestrutura externa):
-PORT=3001 STORAGE_TYPE=memory go run ./api/cmd/server
 ```
-Acesse a interface em **http://localhost:3001**.
 
-#### Opção B: Integração em Projeto Go Corporativo (Padrão Enterprise / Fury / AWS)
-Se a sua empresa exige pipelines próprios, imagens base homologadas por InfoSec e repositório interno, você pode criar uma aplicação Go simples e apenas importar o módulo `pkg/studio`:
+#### Como o Usuário / Administrador Configura a Studio API
 
-```go
-package main
-
-import (
-	"log"
-	"net/http"
-
-	"github.com/org/scenario-mock-platform/api/pkg/studio"
-)
-
-func main() {
-	// Lê configurações do arquivo studio.yml ou de variáveis de ambiente
-	cfg := studio.LoadConfig()
-
-	// Cria o http.Handler padrão do Studio (API REST + Frontend SPA embutido)
-	handler, err := studio.NewHandler(studio.Options{Config: cfg})
-	if err != nil {
-		log.Fatalf("Erro ao inicializar Studio: %v", err)
-	}
-
-	log.Printf("Studio rodando na porta :%s (banco: %s)...", cfg.Port, cfg.StorageType)
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, handler))
-}
-```
-> Veja o exemplo completo e Dockerfile corporativo em [examples/corporate-studio-starter/](file:///Users/adilsoncruz/projects/api-mock-studio/examples/corporate-studio-starter/).
-
-#### Como o Usuário / Administrador Configura o Studio
-
-Configure via `studio.yml` ou variáveis de ambiente. Defina apenas os parâmetros do banco que a sua empresa utiliza (um ou outro):
+Configure via arquivo `studio.yml` ou variáveis de ambiente. Defina apenas os parâmetros do banco que a sua empresa utiliza (um ou outro):
 
 ```yaml
 # Escolha apenas UM tipo de banco:
@@ -163,7 +151,7 @@ studio:
       - "X-User-Token"
       - "Cookie"
 
-# 2. OU se for In-Memory (Zero dependências):
+# 2. OU se for In-Memory (Zero dependências externas):
 # studio:
 #   port: "8080"
 #   storage:
@@ -255,7 +243,61 @@ mock:
 
 *(Opcional / Teste Local sem Docker: você também pode rodar o binário diretamente via CLI com `mock-proxy wrap -- node server.js`)*
 
-### 4. Executar a Demonstração Multi-Hop
+### 4. Schema de Cenário e Mocks Esperado pelo Proxy
+
+O `mock-proxy` consulta periodicamente o endpoint `GET /api/proxy/mocks` da Studio API (definido em `mock.studioUrl`) para manter seu cache local em memória atualizado.
+
+#### 1. Headers de Entrada da Requisição (Invocação pelo Cliente/Teste)
+
+| Header | Obrigatório? | Descrição |
+| :--- | :--- | :--- |
+| `X-Scenario-Id` | **Sim** (para mock) | Identificador do cenário ativo (ex: `cenario_pix`, `checkout_falha`). Se ausente, o proxy opera em modo passthrough (chamada real). |
+| `X-Trace-Id` | Não (auto-gerado) | Identificador de correlação ponta a ponta. Se não enviado, o proxy gera automaticamente e propaga para downstream. |
+
+#### 2. Schema JSON de Mocks Sincronizado pelo Proxy (`GET /api/proxy/mocks`)
+
+```json
+{
+  "version": 1731243950000,
+  "mocks": [
+    {
+      "id": "mck_pix_aprovado_01",
+      "scenarioId": "cenario_pix",
+      "projectId": "proj_demo",
+      "method": "POST",
+      "endpoint": "/v1/payments/authorize",
+      "status": "Ativo",
+      "priority": 10,
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"status\":\"APPROVED\",\"transactionId\":\"tx_99812\"}",
+        "delayMs": 45
+      }
+    }
+  ]
+}
+```
+
+#### 3. Regras de Matching do Proxy
+
+Ao interceptar uma chamada (Ingress ou Egress), o proxy avalia os critérios nesta ordem:
+1. **Status:** `status == "Ativo"` ou `"ACTIVE"` (mocks pausados são ignorados).
+2. **Expiração:** `expiresAt` nulo ou data futura (ignora mocks com TTL expirado).
+3. **Cenário:** `scenarioId` idêntico ao valor do header `X-Scenario-Id`.
+4. **Método HTTP:** `method` idêntico (ex: `POST`, `GET`).
+5. **Endpoint:** `endpoint` correspondente ao path da URL (ex: `/v1/payments/authorize`).
+
+- **Se MATCH:** Retorna a resposta mockada imediatamente com:
+  - Header `X-Mock-Proxy-Resolved: <mock_id>`
+  - Header `X-Scenario-Id: <scenario_id>`
+  - Delay configurado (`delayMs`)
+  - Envia evento de telemetria assíncrona (`POST /api/telemetry`) para o histórico do Studio.
+- **Se NÃO MATCH (ou sem header `X-Scenario-Id`):** Encaminha a requisição intacta para o destino real (`REAL_CALL`), propagando os headers `X-Scenario-Id` e `X-Trace-Id`.
+
+### 5. Executar a Demonstração Multi-Hop
 Em um terceiro terminal:
 ```bash
 go run examples/multi-hop-scenario-demo/main.go
