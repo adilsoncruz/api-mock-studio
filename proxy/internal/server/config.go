@@ -25,6 +25,11 @@ type Config struct {
 		Egress struct {
 			Enabled *bool  `yaml:"enabled"`
 			Port    string `yaml:"port"`
+			MITM    struct {
+				Enabled *bool    `yaml:"enabled"`
+				CADir   string   `yaml:"caDir"`
+				Hosts   []string `yaml:"hosts"`
+			} `yaml:"mitm"`
 		} `yaml:"egress"`
 	} `yaml:"mock"`
 
@@ -48,6 +53,13 @@ type Config struct {
 			Egress struct {
 				Enabled bool   `yaml:"enabled"`
 				Address string `yaml:"address"`
+				TLS     struct {
+					MITM struct {
+						Enabled *bool    `yaml:"enabled"`
+						CADir   string   `yaml:"caDir"`
+						Hosts   []string `yaml:"hosts"`
+					} `yaml:"mitm"`
+				} `yaml:"tls"`
 			} `yaml:"egress"`
 		} `yaml:"listeners"`
 		Context struct {
@@ -118,9 +130,26 @@ func LoadConfig(path string) (*Config, error) {
 			}
 			cfg.Proxy.Listeners.Egress.Address = ":" + cleanPortStr(cfg.Mock.Egress.Port)
 		}
+
+		if cfg.Mock.Egress.MITM.Enabled != nil {
+			cfg.Proxy.Listeners.Egress.TLS.MITM.Enabled = cfg.Mock.Egress.MITM.Enabled
+		}
+		if cfg.Mock.Egress.MITM.CADir != "" {
+			cfg.Proxy.Listeners.Egress.TLS.MITM.CADir = cfg.Mock.Egress.MITM.CADir
+		}
+		if len(cfg.Mock.Egress.MITM.Hosts) > 0 {
+			cfg.Proxy.Listeners.Egress.TLS.MITM.Hosts = cfg.Mock.Egress.MITM.Hosts
+		}
 	}
 
 	return &cfg, nil
+}
+
+func (c *Config) IsMITMEnabled() bool {
+	if c.Proxy.Listeners.Egress.TLS.MITM.Enabled != nil {
+		return *c.Proxy.Listeners.Egress.TLS.MITM.Enabled
+	}
+	return false
 }
 
 func cleanPortStr(p string) string {

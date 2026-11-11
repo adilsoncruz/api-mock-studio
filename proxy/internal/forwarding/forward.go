@@ -2,9 +2,11 @@ package forwarding
 
 import (
 	"bytes"
+	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -14,6 +16,7 @@ type EgressForwarder struct {
 }
 
 func NewEgressForwarder() *EgressForwarder {
+	insecure := os.Getenv("PROXY_TLS_INSECURE_SKIP_VERIFY") == "true"
 	return &EgressForwarder{
 		transport: &http.Transport{
 			Proxy: nil, // Direct connection to upstream
@@ -26,13 +29,17 @@ func NewEgressForwarder() *EgressForwarder {
 			IdleConnTimeout:       90 * time.Second,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ExpectContinueTimeout: 1 * time.Second,
+			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: insecure,
+			},
 		},
 	}
 }
 
-// ForwardHTTP forwards regular HTTP requests (GET, POST, etc.) to target host.
+// ForwardHTTP forwards regular HTTP/HTTPS requests to target host.
 func (f *EgressForwarder) ForwardHTTP(w http.ResponseWriter, r *http.Request) (int, string, error) {
 	outReq := r.Clone(r.Context())
+	outReq.RequestURI = ""
 
 	// If URL is relative, construct absolute URL from Host
 	if outReq.URL.Scheme == "" {

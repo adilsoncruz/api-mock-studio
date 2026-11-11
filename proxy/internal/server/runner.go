@@ -11,6 +11,7 @@ import (
 	"github.com/org/scenario-mock-platform/proxy/internal/config"
 	proxyctx "github.com/org/scenario-mock-platform/proxy/internal/context"
 	"github.com/org/scenario-mock-platform/proxy/internal/matcher"
+	"github.com/org/scenario-mock-platform/proxy/internal/mitm"
 	"github.com/org/scenario-mock-platform/proxy/internal/recorder"
 )
 
@@ -97,11 +98,34 @@ func StartProxy(ctx context.Context, cfg *Config) (*RunningProxy, error) {
 
 	// 5. Start Egress listener (Forward Proxy)
 	if cfg.Proxy.Listeners.Egress.Enabled {
+		var caMgr *mitm.CAManager
+		var hostFilter *mitm.HostFilter
+
+		if cfg.IsMITMEnabled() {
+			caDir := cfg.Proxy.Listeners.Egress.TLS.MITM.CADir
+			if caDir == "" {
+				caDir = "./certs"
+			}
+			mgr, err := mitm.NewCAManager(mitm.CAConfig{
+				CADir: caDir,
+			})
+			if err != nil {
+				log.Printf("[Mock Proxy] Failed to initialize MITM CA: %v", err)
+			} else {
+				caMgr = mgr
+				hostFilter = mitm.NewHostFilter(cfg.Proxy.Listeners.Egress.TLS.MITM.Hosts)
+				log.Printf("[Mock Proxy] TLS MITM enabled. CA in %s/ca.crt, intercepting hosts: %v",
+					caDir, cfg.Proxy.Listeners.Egress.TLS.MITM.Hosts)
+			}
+		}
+
 		egSrv := NewEgressServer(
 			cfg.Proxy.Listeners.Egress.Address,
 			resolver,
 			engine,
 			trafficRecorder,
+			caMgr,
+			hostFilter,
 		)
 
 		httpServer := &http.Server{

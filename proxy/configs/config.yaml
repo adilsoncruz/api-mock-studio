@@ -16,6 +16,12 @@ proxy:
     egress:
       enabled: true
       address: ":8085"
+      tls:
+        mitm:
+          enabled: true
+          caDir: "./certs"
+          hosts:
+            - "*"
 
   context:
     scenarioHeader: "X-Scenario-Id"

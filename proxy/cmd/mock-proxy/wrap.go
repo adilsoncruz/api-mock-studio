@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -180,6 +181,29 @@ func runWrap(args []string) {
 		"HTTPS_PROXY=http://127.0.0.1:"+egressPort,
 		"https_proxy=http://127.0.0.1:"+egressPort,
 	)
+
+	// Inject TLS CA certificate trust for Node.js, Python, cURL, Go
+	caDir := cfg.Proxy.Listeners.Egress.TLS.MITM.CADir
+	if caDir == "" {
+		caDir = "./certs"
+	}
+	absCADir, _ := filepath.Abs(caDir)
+	caCertPath := filepath.Join(absCADir, "ca.crt")
+	childEnv = append(childEnv,
+		"SSL_CERT_FILE="+caCertPath,
+		"NODE_EXTRA_CA_CERTS="+caCertPath,
+		"REQUESTS_CA_BUNDLE="+caCertPath,
+		"CURL_CA_BUNDLE="+caCertPath,
+	)
+
+	// Inject JVM proxy configuration (Java / Kotlin / Spring Boot)
+	javaOpts := os.Getenv("JAVA_TOOL_OPTIONS")
+	proxyJavaFlags := fmt.Sprintf("-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=%s -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=%s", egressPort, egressPort)
+	if javaOpts == "" {
+		childEnv = append(childEnv, "JAVA_TOOL_OPTIONS="+proxyJavaFlags)
+	} else if !strings.Contains(javaOpts, "http.proxyHost") {
+		childEnv = append(childEnv, "JAVA_TOOL_OPTIONS="+javaOpts+" "+proxyJavaFlags)
+	}
 	child.Env = childEnv
 
 	// 7. Start child process

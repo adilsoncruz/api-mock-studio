@@ -1,24 +1,30 @@
 package server
 
 import (
+	"crypto/tls"
 	"log"
+	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/org/scenario-mock-platform/proxy/internal/context"
 	"github.com/org/scenario-mock-platform/proxy/internal/forwarding"
 	"github.com/org/scenario-mock-platform/proxy/internal/matcher"
+	"github.com/org/scenario-mock-platform/proxy/internal/mitm"
 	"github.com/org/scenario-mock-platform/proxy/internal/normalize"
 	"github.com/org/scenario-mock-platform/proxy/internal/recorder"
 	"github.com/org/scenario-mock-platform/proxy/internal/response"
 )
 
 type EgressServer struct {
-	addr      string
-	forwarder *forwarding.EgressForwarder
-	resolver  *context.Resolver
-	engine    *matcher.Engine
-	recorder  *recorder.TrafficRecorder
+	addr       string
+	forwarder  *forwarding.EgressForwarder
+	resolver   *context.Resolver
+	engine     *matcher.Engine
+	recorder   *recorder.TrafficRecorder
+	caManager  *mitm.CAManager
+	mitmFilter *mitm.HostFilter
 }
 
 func NewEgressServer(
@@ -26,19 +32,27 @@ func NewEgressServer(
 	resolver *context.Resolver,
 	engine *matcher.Engine,
 	recorder *recorder.TrafficRecorder,
+	caManager *mitm.CAManager,
+	mitmFilter *mitm.HostFilter,
 ) *EgressServer {
 	return &EgressServer{
-		addr:      addr,
-		forwarder: forwarding.NewEgressForwarder(),
-		resolver:  resolver,
-		engine:    engine,
-		recorder:  recorder,
+		addr:       addr,
+		forwarder:  forwarding.NewEgressForwarder(),
+		resolver:   resolver,
+		engine:     engine,
+		recorder:   recorder,
+		caManager:  caManager,
+		mitmFilter: mitmFilter,
 	}
 }
 
 func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Handle TLS CONNECT tunnel
 	if r.Method == http.MethodConnect {
+		if s.caManager != nil && s.mitmFilter != nil && s.mitmFilter.ShouldIntercept(r.Host) {
+			s.handleConnectMITM(w, r)
+			return
+		}
 		s.forwarder.HandleConnect(w, r)
 		return
 	}
@@ -50,6 +64,10 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.handleRequest(w, r)
+}
+
+func (s *EgressServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	pReq, err := normalize.Normalize(r, normalize.DirectionEgress, 1048576)
 	if err != nil {
@@ -70,8 +88,8 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	originApi := r.Header.Get("X-Origin-Api")
 
 	if match != nil && match.Matched {
-		log.Printf("[Egress] Mock resolved: %s (scenario: %s, trace: %s, method: %s, path: %s)",
-			match.MockID, pReq.ScenarioID, pReq.TraceID, pReq.Method, pReq.Path)
+		log.Printf("[Egress] Mock resolved: %s (scenario: %s, trace: %s, scheme: %s, method: %s, host: %s, path: %s)",
+			match.MockID, pReq.ScenarioID, pReq.TraceID, pReq.Scheme, pReq.Method, pReq.Host, pReq.Path)
 		response.WriteMockResponse(r.Context(), w, match.Response)
 
 		// Record telemetry
@@ -97,7 +115,7 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fallback: forward HTTP to real destination
+	// Fallback: forward HTTP/HTTPS to real destination
 	statusCode, respBody, _ := s.forwarder.ForwardHTTP(w, r)
 
 	// Record telemetry for real passthrough
@@ -119,4 +137,90 @@ func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			DiagnosticSummary: "Chamada real encaminhada pelo Mock Proxy com sucesso.",
 		})
 	}
+}
+
+func (s *EgressServer) handleConnectMITM(w http.ResponseWriter, r *http.Request) {
+	hijacker, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "Hijacking not supported", http.StatusInternalServerError)
+		return
+	}
+
+	clientConn, _, err := hijacker.Hijack()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+
+	// Send HTTP/1.1 200 Connection Established to client
+	if _, err := clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
+		_ = clientConn.Close()
+		return
+	}
+
+	targetHost := r.Host
+	tlsConfig := s.caManager.TLSConfig(targetHost)
+	tlsConn := tls.Server(clientConn, tlsConfig)
+	if err := tlsConn.Handshake(); err != nil {
+		log.Printf("[Egress MITM] TLS handshake failed for host %s: %v", targetHost, err)
+		_ = tlsConn.Close()
+		return
+	}
+
+	srv := &http.Server{
+		Handler: http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			if req.URL.Scheme == "" {
+				req.URL.Scheme = "https"
+			}
+			if req.URL.Host == "" {
+				req.URL.Host = targetHost
+			}
+			if req.Host == "" {
+				req.Host = targetHost
+			}
+			s.handleRequest(rw, req)
+		}),
+	}
+
+	listener := newOneConnListener(tlsConn)
+	defer listener.Close()
+	_ = srv.Serve(listener)
+}
+
+type oneConnListener struct {
+	conn     net.Conn
+	once     sync.Once
+	doneChan chan struct{}
+}
+
+func newOneConnListener(conn net.Conn) *oneConnListener {
+	return &oneConnListener{
+		conn:     conn,
+		doneChan: make(chan struct{}),
+	}
+}
+
+func (l *oneConnListener) Accept() (net.Conn, error) {
+	var c net.Conn
+	l.once.Do(func() {
+		c = l.conn
+	})
+	if c != nil {
+		return c, nil
+	}
+	<-l.doneChan
+	return nil, net.ErrClosed
+}
+
+func (l *oneConnListener) Close() error {
+	select {
+	case <-l.doneChan:
+	default:
+		close(l.doneChan)
+	}
+	return l.conn.Close()
+}
+
+func (l *oneConnListener) Addr() net.Addr {
+	return l.conn.LocalAddr()
 }

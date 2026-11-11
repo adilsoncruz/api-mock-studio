@@ -204,8 +204,12 @@ COPY package*.json ./
 RUN npm install --production
 COPY . .
 
-# 3. Copia o binário estático oficial do Mock Proxy (Multi-stage build)
-COPY --from=ghcr.io/scenario-mock/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
+# 3. Copia o binário estático do Mock Proxy para o container
+# Opção A: Copiar binário Linux baixado diretamente na raiz do projeto (Recomendado para CI restrito)
+COPY mock-proxy /usr/local/bin/mock-proxy
+
+# Opção B: Multi-stage build a partir da imagem pública (se houver acesso externo)
+# COPY --from=ghcr.io/scenario-mock/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
 
 # 4. Copia o arquivo mock-proxy.yml da aplicação
 COPY mock-proxy.yml ./
@@ -224,14 +228,20 @@ CMD ["node", "server.js"] # ou ["java", "-jar", "app.jar"], ["uvicorn", "main:ap
 ```yaml
 mock:
   enabled: true                    # Em produção: altere para false para bypass nativo
-  studioUrl: "http://localhost:3001"
+  studioUrl: "http://mock-studio.empresa.interno:3001" # DNS ou IP onde o Studio Central roda
   projectId: "proj_demo"
   ingress:
     publicPort: 8080               # Porta pública chamada pelos clientes externos
-    appPort: 8081                  # Porta interna onde a aplicação roda
+    appPort: 8081                  # Porta interna onde a aplicação roda (via variável PORT)
   egress:
     port: 8085                     # Interceptação de saída via HTTP_PROXY
 ```
+
+> [!IMPORTANT]
+> **Requisitos para o time evitar bloqueios na aplicação:**
+> 1. **Porta dinâmica da aplicação:** A aplicação deve ler a porta da variável de ambiente `PORT` (ex: `process.env.PORT || 8080` no Node, `server.port=${PORT:8080}` no Spring Boot). Isso permite que o wrapper realize o *Port-Shift* sem conflito de porta (`EADDRINUSE`).
+> 2. **DNS do Studio:** Como o Studio roda como serviço separado, configure a URL real dele em `studioUrl` (ex: `http://10.0.1.50:3001` ou DNS interno).
+> 3. **Suporte HTTPS Transparente:** O wrapper injeta automaticamente as variáveis de autoridade certificadora (`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE` e `JAVA_TOOL_OPTIONS`) para que chamadas `https://` para serviços mockados confiem no certificado local sem erros de TLS.
 
 > **Bypass Automático em Produção:** Se `mock.enabled: false` (ou variável de ambiente `MOCK_ENABLED=false`), o wrapper desativa completamente o proxy e executa a aplicação direta na porta `:8080`. **Zero overhead e zero alteração nos manifestos Kubernetes entre Homologação e Produção.**
 
