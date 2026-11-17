@@ -1149,9 +1149,9 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="truncate">
-                  <span className="text-[#9BA6B5]">Integração: </span>
-                  <span className="font-semibold text-white">
-                    {activeRecord.integrationShortLabel || 'E-com → Cliente'}
+                  <span className="text-[#9BA6B5]">Target API ID: </span>
+                  <span className="font-semibold text-[#FFB366] font-mono">
+                    {activeRecord.targetApiId || 'N/A'}
                   </span>
                 </div>
                 <div className="truncate">

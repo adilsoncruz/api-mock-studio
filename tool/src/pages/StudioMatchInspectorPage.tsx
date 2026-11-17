@@ -253,7 +253,7 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
               )}
               {currentIntegrations.map((integ) => (
                 <option key={integ.id} value={integ.id}>
-                  {integ.name}
+                  {integ.name} [targetApiId: {integ.targetApiId || 'N/A'}]
                 </option>
               ))}
             </select>
@@ -261,10 +261,20 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
           </div>
         </div>
 
+        {/* Target API Badge Box */}
+        {selectedIntegration?.targetApiId && (
+          <div className="px-3 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] flex items-center gap-1.5 text-[12px] font-mono">
+            <span className="text-[#9BA6B5]">targetApiId:</span>
+            <span className="font-semibold text-[#FFB366] bg-[#291804] px-1.5 py-0.5 rounded border border-[#F59E0B]/30">
+              {selectedIntegration.targetApiId}
+            </span>
+          </div>
+        )}
+
         {/* Read-only Strategy Box */}
         <div className="flex-1 min-w-[280px] px-4 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] flex items-center gap-2.5 text-[13px]">
           <SlidersHorizontal className="w-4 h-4 text-[#FF7A00] shrink-0" />
-          <span className="text-[#9BA6B5]">Estratégia da integração:</span>
+          <span className="text-[#9BA6B5]">Estratégia:</span>
           <span className="font-semibold text-white">
             {selectedIntegration?.resolutionStrategy === 'DIRECT_MOCK_ID'
               ? 'Direct Mock ID'

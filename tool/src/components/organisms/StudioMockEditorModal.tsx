@@ -448,7 +448,7 @@ export const StudioMockEditorModal: React.FC<StudioMockEditorModalProps> = ({
                     API de Origem (Opcional)
                   </label>
                   <p className="text-[11px] text-[#94A0AE] mb-2">
-                    Quando vazio, o mock pode responder a qualquer origem que chame a API de Destino.
+                    Quando vazio, o mock responde a qualquer serviço que chame a API de Destino.
                   </p>
                   <select
                     value={originApiId}
@@ -458,16 +458,29 @@ export const StudioMockEditorModal: React.FC<StudioMockEditorModalProps> = ({
                     <option value="">Qualquer API de Origem (Global para a API de Destino)</option>
                     {apis.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} ({a.baseUrl})
+                        {a.name} [ID: {a.id}] · {a.baseUrl}
                       </option>
                     ))}
                   </select>
+                  {originApiId && (
+                    <div className="mt-2 text-[11px] font-mono text-[#60A5FA] bg-[#121822] px-2 py-1 rounded border border-[#1E293B] flex items-center gap-2">
+                      <span>originApiId:</span>
+                      <strong className="text-white">{originApiId}</strong>
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#E8EDF2] mb-1">
-                    API de Destino (Obrigatória) *
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-medium text-[#E8EDF2]">
+                      API de Destino (targetApiId) *
+                    </label>
+                    {targetApiId && (
+                      <span className="text-[11px] font-mono text-[#FFB366] bg-[#291804] px-1.5 py-0.5 rounded border border-[#F59E0B]/30">
+                        targetApiId: {targetApiId}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[11px] text-[#94A0AE] mb-2">
                     Serviço cuja chamada será interceptada e respondida pelo Mock Server.
                   </p>
@@ -479,10 +492,19 @@ export const StudioMockEditorModal: React.FC<StudioMockEditorModalProps> = ({
                   >
                     {apis.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} ({a.baseUrl})
+                        {a.name} [ID: {a.id}] · {a.baseUrl}
                       </option>
                     ))}
                   </select>
+                  {targetApiId && (
+                    <div className="mt-2 text-[11px] font-mono text-[#FFB366] bg-[#121822] px-2 py-1 rounded border border-[#1E293B] flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="text-[#94A0AE]">Host de Destino:</span>
+                        <strong className="text-white">{apis.find((a) => a.id === targetApiId)?.baseUrl || '-'}</strong>
+                      </div>
+                      <span className="text-[10px] text-[#4ADE80]">INTERCEPTADO PELO PROXY</span>
+                    </div>
+                  )}
                 </div>
               </div>
 

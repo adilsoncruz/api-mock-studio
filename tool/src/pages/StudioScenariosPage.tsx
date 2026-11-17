@@ -1221,6 +1221,7 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                 <thead>
                   <tr className="border-y border-[#1C2534] text-[11px] font-semibold text-[#94A0AE]">
                     <th className="py-2.5 px-3">Mock</th>
+                    <th className="py-2.5 px-3">API Destino (targetApiId)</th>
                     <th className="py-2.5 px-3">Método</th>
                     <th className="py-2.5 px-3">Endpoint</th>
                     <th className="py-2.5 px-3">Prioridade</th>
@@ -1229,7 +1230,9 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#18202C] text-xs">
-                  {scenarioMocks.map((m) => (
+                  {scenarioMocks.map((m) => {
+                    const targetApi = apis.find((a) => a.id === m.targetApiId);
+                    return (
                     <tr key={m.id} className="hover:bg-[#131B26]/80 transition-colors">
                       <td className="py-2.5 px-3">
                         <div className="font-bold text-white font-mono">{m.name}</div>
@@ -1241,6 +1244,19 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                         <div className="mt-0.5">
                           <CopyableIdChip value={m.id} prefix="" />
                         </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-semibold text-white">
+                          {targetApi?.name || m.targetApiId}
+                        </div>
+                        <div className="font-mono text-[11px] text-[#FFB366] mt-0.5">
+                          targetApiId: <strong>{m.targetApiId}</strong>
+                        </div>
+                        {m.originApiId && (
+                          <div className="text-[10px] text-[#94A0AE] mt-0.5 font-mono">
+                            origem: {m.originApiId}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3">
                         <HttpMethodBadge method={m.method} />
@@ -1269,7 +1285,7 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  )})}
                 </tbody>
               </table>
             </div>
@@ -1617,7 +1633,12 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                     <div className="flex items-center justify-between pt-1 text-[11px] text-[#94A0AE]">
                       <div className="flex items-center gap-1.5 truncate">
                         <span>Destino:</span>
-                        <span className="font-semibold text-white">{integ.targetApiId || 'API'}</span>
+                        <span className="font-semibold text-white">
+                          {apis.find((a) => a.id === integ.targetApiId)?.name || integ.targetApiId}
+                        </span>
+                        <span className="font-mono text-[10px] text-[#FFB366] bg-[#1F170B] px-1.5 py-0.5 rounded border border-[#FF7A00]/30 font-semibold">
+                          targetApiId: {integ.targetApiId}
+                        </span>
                       </div>
 
                       <button

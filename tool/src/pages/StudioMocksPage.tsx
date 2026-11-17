@@ -276,12 +276,15 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
                     <td className="py-3.5 px-4">
                       <div className="text-[11px] text-[#94A0AE]">
                         Origem:{' '}
-                        <span className="text-[#E8EDF2]">
-                          {originApi ? originApi.name : 'Qualquer origem'}
+                        <span className="text-[#E8EDF2] font-mono">
+                          {originApi ? `${originApi.name} (${originApi.id})` : 'Qualquer origem'}
                         </span>
                       </div>
-                      <div className="text-xs font-medium text-[#FF9F3D] mt-0.5">
-                        Destino: {targetApi?.name || mock.targetApiId}
+                      <div className="text-xs font-medium text-[#FF9F3D] mt-1 flex flex-wrap items-center gap-1.5">
+                        <span>Destino: {targetApi?.name || mock.targetApiId}</span>
+                        <span className="font-mono text-[10px] text-[#FFB366] bg-[#1F170B] px-1.5 py-0.5 rounded border border-[#FF7A00]/30 font-semibold">
+                          targetApiId: {mock.targetApiId}
+                        </span>
                       </div>
                     </td>
 
