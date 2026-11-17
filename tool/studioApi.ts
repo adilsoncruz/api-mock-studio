@@ -480,7 +480,7 @@ const verifyOnboardingByMockEngine = (
   const provider =
     onboarding?.accessGroupProvider ||
     settings?.accessGroupProvider ||
-    'FURY';
+    'AWS_IAM';
   const agIdentity = (onboarding?.accessGroupServiceIdentity || '').trim();
   const agUrl = (onboarding?.accessGroupRequestUrl || '').trim();
 

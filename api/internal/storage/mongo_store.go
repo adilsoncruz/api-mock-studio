@@ -46,11 +46,11 @@ func DefaultWorkspaceSettings() domain.WorkspaceSettingsConfig {
 		MockLibFallbackToRealOnTimeout:   true,
 		AccessGroupName:                  "ag-api-mock-studio-consumers",
 		AccessGroupOwnerTeam:             "infra-platform-engineering",
-		AccessGroupProvider:              "FURY",
+		AccessGroupProvider:              "AWS_IAM",
 		AccessGroupScopes:                "mock:resolve, scenario:read, telemetry:write",
 		AccessRequestIntakeMode:          "PROVIDER_NATIVE_FLOW",
 		AccessRequestWebhookUrl:          "https://api-mock-studio.internal.empresa.com/api/v1/access-group/webhook",
-		AccessRequestPortalUrl:           "https://fury.internal.empresa.com/access-groups/ag-api-mock-studio-consumers",
+		AccessRequestPortalUrl:           "https://infra.internal.empresa.com/access-groups/ag-api-mock-studio-consumers",
 		AccessRequestNotificationChannel: "#infra-mock-studio-access",
 		AccessRequestAutoApproveNonProd:  true,
 		AccessRequestRequiredMetadata: []string{

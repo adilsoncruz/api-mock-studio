@@ -73,19 +73,6 @@ const CLOUD_ACCESS_GROUP_GUIDES: Record<
     cliOrSnippet: string;
   }
 > = {
-  FURY: {
-    title: 'Mercado Livre (Fury Access Groups)',
-    badge: 'Fury PaaS',
-    howItWorks:
-      'No Fury, a aplicação cliente abre uma solicitação de inclusão no Access Group da API de Mock pelo painel web do Fury ou via comando CLI. O link gerado da solicitação é salvo abaixo.',
-    urlFieldLabel: 'URL da Solicitação no Fury ou Portal Interno',
-    urlPlaceholder:
-      'https://fury.internal.empresa.com/access-groups/ag-api-mock-studio-consumers/requests/req-9841',
-    identityLabel: 'Fury Application & Scope',
-    identityPlaceholder: 'fury://apps/minha-api (scope: staging)',
-    cliOrSnippet:
-      'fury access-group request --group ag-api-mock-studio-consumers --app minha-api --scope staging',
-  },
   AWS_IAM: {
     title: 'Amazon Web Services (AWS IAM / Security Group / Terraform)',
     badge: 'AWS Cloud',
@@ -155,7 +142,7 @@ const CLOUD_ACCESS_GROUP_GUIDES: Record<
 
 function getNormalizedOnboarding(
   api: StudioApi,
-  defaultProvider: AccessGroupProviderType = 'FURY'
+  defaultProvider: AccessGroupProviderType = 'AWS_IAM'
 ): StudioApiOnboarding {
   if (api.onboarding) {
     return {
@@ -326,7 +313,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
   );
 
   const defaultProvider: AccessGroupProviderType =
-    settings?.accessGroupProvider || 'FURY';
+    settings?.accessGroupProvider || 'AWS_IAM';
   const configuredMockHost =
     settings?.mockApiHost || 'https://api-mock-studio.internal.empresa.com';
   const configuredAccessGroup =
@@ -369,7 +356,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
   const [showModal, setShowModal] = useState(false);
   const [editingApi, setEditingApi] = useState<StudioApi | null>(null);
   const [name, setName] = useState('');
-  const [projectId, setProjectId] = useState(projects[0]?.id || 'prj_ecommerce');
+  const [projectId, setProjectId] = useState('');
   const [baseUrl, setBaseUrl] = useState('https://api.servico.int');
   const [description, setDescription] = useState('');
   const [defaultTimeoutMs, setDefaultTimeoutMs] = useState(30000);
@@ -393,7 +380,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
     setEditingApi(null);
     setName('');
     setProjectId(
-      projectFilter === 'ALL' ? projects[0]?.id || 'prj_ecommerce' : projectFilter
+      projectFilter === 'ALL' ? '' : projectFilter
     );
     setBaseUrl('https://api.novo-servico.int');
     setDescription('');
@@ -417,7 +404,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
     const ob = getNormalizedOnboarding(api, defaultProvider);
     setEditingApi(api);
     setName(api.name);
-    setProjectId(api.projectId);
+    setProjectId(api.projectId || '');
     setBaseUrl(api.baseUrl);
     setDescription(api.description);
     setDefaultTimeoutMs(api.defaultTimeoutMs);
@@ -523,7 +510,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
         const metrics = calculateOnboardingMetrics(onboarding, api.status, api.proxyStatus);
         return {
           ...api,
-          projectName: project?.name || 'E-commerce',
+          projectName: project?.name || (api.projectId ? api.projectId : 'Global'),
           onboarding,
           metrics,
           status: api.status === 'Inativa' ? 'Inativa' : metrics.effectiveStatus,
@@ -583,7 +570,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
 
   const activeProviderGuide =
     CLOUD_ACCESS_GROUP_GUIDES[accessGroupProvider] ||
-    CLOUD_ACCESS_GROUP_GUIDES.FURY;
+    CLOUD_ACCESS_GROUP_GUIDES.AWS_IAM;
 
   return (
     <div className="space-y-4">
@@ -595,13 +582,10 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
           </div>
           <div>
             <h1 className="text-[24px] font-bold text-white tracking-tight leading-tight">
-              APIs &amp; Prontidão do SDK
+              Catálogo de APIs &amp; Microsserviços
             </h1>
             <p className="text-[13px] text-[#9BA6B5]">
-              Uma API só fica <strong className="text-[#4ADE80]">Ativa (Pronta)</strong>{' '}
-              quando conclui as 4 dependências internas: Host, Access Group (
-              <span className="font-mono text-[#FFB366]">{configuredAccessGroup}</span>
-              ), PR do SDK e Release publicada.
+              Gerencie as APIs e microsserviços integrados da plataforma com o Mock Proxy transparente.
             </p>
           </div>
         </div>
@@ -615,7 +599,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#141B26] hover:bg-[#1B2433] border border-[#283548] text-xs font-medium text-[#FFB366] cursor-pointer shrink-0"
         >
           <HelpCircle className="w-4 h-4 text-[#FF7A00]" />
-          <span>Como solicitar Access Group (AWS / GCloud / Fury)</span>
+          <span>Como solicitar Access Group (AWS / Google Cloud / Kubernetes)</span>
         </button>
       </div>
 
@@ -630,10 +614,10 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
       {/* Filter & Action Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          {/* Projeto * Dropdown */}
+          {/* Projeto Dropdown */}
           <div className="flex items-center gap-2">
             <span className="text-[13px] font-medium text-[#D0D7E2] whitespace-nowrap">
-              Projeto <span className="text-[#FF7A00]">*</span>
+              Projeto
             </span>
             <div className="relative">
               <Folder className="w-4 h-4 text-[#FF7A00] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -643,12 +627,12 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                 aria-label="Selecionar projeto"
                 className="appearance-none pl-9 pr-8 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-[13px] font-medium text-white outline-none cursor-pointer"
               >
+                <option value="ALL">Todos os projetos</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
-                <option value="ALL">Todos os projetos</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -751,7 +735,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                             {api.name}
                           </div>
                           <div className="text-[11px] text-[#8E9BAE]">
-                            {api.onboarding.accessGroupProvider || 'FURY'} ·{' '}
+                            {api.onboarding.accessGroupProvider || 'AWS_IAM'} ·{' '}
                             {api.onboarding.releaseVersion || 'Sem release'}
                           </div>
                         </div>
@@ -1413,13 +1397,14 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#C4CDD8] mb-1">
-                      Projeto *
+                      Projeto (Opcional)
                     </label>
                     <select
                       value={projectId}
                       onChange={(e) => setProjectId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-[8px] bg-[#121822] border border-[#242E3D] text-xs text-white outline-none"
+                      className="w-full px-3 py-2 rounded-[8px] bg-[#121822] border border-[#242E3D] text-xs text-white outline-none cursor-pointer"
                     >
+                      <option value="">Nenhum / Global (Sem Projeto)</option>
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
@@ -1548,9 +1533,6 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                       }
                       className="w-full px-3 py-2 rounded-[8px] bg-[#121822] border border-[#242E3D] text-xs text-white outline-none"
                     >
-                      <option value="FURY">
-                        Mercado Livre (Fury Access Groups)
-                      </option>
                       <option value="AWS_IAM">
                         AWS (IAM Role / Security Group / Terraform PR)
                       </option>
@@ -1719,13 +1701,13 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] text-[#9BA6B5] mb-1">
-                      URL da Release / Deploy (Fury / ArgoCD / Cloud Run / EKS)
+                      URL da Release / Deploy (ArgoCD / Cloud Run / EKS / ECS)
                     </label>
                     <input
                       type="url"
                       value={releaseDeployUrl}
                       onChange={(e) => setReleaseDeployUrl(e.target.value)}
-                      placeholder="https://fury.internal.empresa.com/apps/minha-api/deploys/v2.14.0"
+                      placeholder="https://argocd.internal.empresa.com/applications/minha-api"
                       className="w-full px-3 py-2 rounded-[8px] bg-[#121822] border border-[#242E3D] focus:border-[#FF7A00] text-xs font-mono text-[#93C5FD] outline-none"
                     />
                   </div>
@@ -1783,7 +1765,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
       )}
 
       {/* =====================================================================
-          MODAL: GUIA PRÁTICO DE SOLICITAÇÃO AO ACCESS GROUP (AWS / GCLOUD / FURY / CUSTOM URL)
+          MODAL: GUIA PRÁTICO DE SOLICITAÇÃO AO ACCESS GROUP (AWS / GCLOUD / AZURE / K8S / CUSTOM URL)
          ===================================================================== */}
       {showCloudGuideModal && (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 p-4 pt-[5vh] overflow-y-auto">
@@ -1792,7 +1774,7 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#FF7A00]" />
                 <h3 className="text-sm font-bold text-white">
-                  Como Solicitar Acesso ao Access Group (AWS, Google Cloud, Fury ou URL Customizada)
+                  Como Solicitar Acesso ao Access Group (AWS, Google Cloud, Azure, K8s ou URL Customizada)
                 </h3>
               </div>
               <button
@@ -1811,7 +1793,6 @@ export const StudioApisPage: React.FC<StudioApisPageProps> = ({
                   [
                     'AWS_IAM',
                     'GCP_IAM',
-                    'FURY',
                     'AZURE_ENTRA',
                     'K8S_ISTIO',
                     'CUSTOM_WEBHOOK',

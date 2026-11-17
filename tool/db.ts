@@ -41,11 +41,11 @@ export const defaultWorkspaceSettings: WorkspaceSettingsConfig = {
   // 2. Access Group da API de Mock & Fluxo de Solicitação
   accessGroupName: 'ag-api-mock-studio-consumers',
   accessGroupOwnerTeam: 'infra-platform-engineering',
-  accessGroupProvider: 'FURY',
+  accessGroupProvider: 'AWS_IAM',
   accessGroupScopes: 'mock:resolve, scenario:read, telemetry:write',
   accessRequestIntakeMode: 'PROVIDER_NATIVE_FLOW',
   accessRequestWebhookUrl: 'https://api-mock-studio.internal.empresa.com/api/v1/access-group/webhook',
-  accessRequestPortalUrl: 'https://fury.internal.empresa.com/access-groups/ag-api-mock-studio-consumers',
+  accessRequestPortalUrl: 'https://infra.internal.empresa.com/access-groups/ag-api-mock-studio-consumers',
   accessRequestNotificationChannel: '#infra-mock-studio-access',
   accessRequestAutoApproveNonProd: true,
   accessRequestRequiredMetadata: [

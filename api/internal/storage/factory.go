@@ -24,7 +24,7 @@ func NewStoreFromEnv(ctx context.Context) Store {
 		log.Println("[INFO] Storage Engine: MemoryStore (in-memory mode)")
 		return NewMemoryStore()
 
-	case "dynamodb", "fury", "aws":
+	case "dynamodb", "aws":
 		tableName := os.Getenv("DYNAMODB_TABLE")
 		if tableName == "" {
 			tableName = "scenario_mock_platform"

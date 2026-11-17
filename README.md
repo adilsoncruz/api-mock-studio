@@ -165,7 +165,7 @@ studio:
 #     uri: "mongodb://cluster.internal:27017"
 #     database: "scenario_mock_platform"
 
-# 4. OU se a empresa usa DynamoDB / Fury NoSQL:
+# 4. OU se a empresa usa DynamoDB / NoSQL na nuvem:
 # studio:
 #   port: "8080"
 #   storage:
@@ -187,7 +187,7 @@ studio:
 ### 3. Como Configurar o Mock Proxy na sua Aplicação (Padrão Oficial)
 
 O Mock Proxy é adicionado diretamente ao container da sua aplicação via **Port-Shift Ingress Wrapper**.
-Isso elimina qualquer alteração no código da aplicação e **preserva 100% dos Access Groups corporativos** (ex: AWS Security Groups, Mercado Livre Fury, Istio mTLS).
+Isso elimina qualquer alteração no código da aplicação e **preserva 100% dos Access Groups corporativos** (ex: AWS Security Groups, GCP VPC Service Controls, Istio mTLS).
 
 #### Configuração no Dockerfile
 

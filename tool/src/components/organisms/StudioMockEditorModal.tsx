@@ -239,7 +239,7 @@ export const StudioMockEditorModal: React.FC<StudioMockEditorModalProps> = ({
           id: mockId,
           name: name.trim() || mockId,
           description: description.trim(),
-          projectId: selectedScenario?.projectId || 'prj_checkout_core',
+          projectId: selectedScenario?.projectId || '',
           scenarioId,
           originApiId: originApiId || '',
           targetApiId,

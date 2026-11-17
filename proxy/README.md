@@ -6,7 +6,7 @@ Proxy de alta performance escrito em Go para interceptação de tráfego HTTP/HT
 
 ## 1. Padrão Oficial: Configuração no Dockerfile da Aplicação
 
-O Mock Proxy é desenhado para rodar encapsulando a aplicação no mesmo container através do **Port-Shift Ingress Wrapper**, preservando os Access Groups corporativos (AWS Security Groups, Mercado Livre Fury, Istio mTLS) sem alterar código.
+O Mock Proxy é desenhado para rodar encapsulando a aplicação no mesmo container através do **Port-Shift Ingress Wrapper**, preservando os Access Groups corporativos (AWS Security Groups, GCP IAM, Istio mTLS) sem alterar código.
 
 ```dockerfile
 # ==============================================================================

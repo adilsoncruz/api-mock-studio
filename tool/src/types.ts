@@ -55,14 +55,13 @@ export interface StudioApiOnboarding {
   // Etapa 2: Solicitação e liberação no Access Group da API de Mock
   accessGroupStatus: ApiOnboardingStepState;
   accessGroupProvider?:
-    | 'FURY'
     | 'AWS_IAM'
     | 'GCP_IAM'
     | 'AZURE_ENTRA'
     | 'K8S_ISTIO'
     | 'CUSTOM_WEBHOOK';
-  accessGroupRequestUrl?: string; // URL customizada: Fury link, PR Terraform AWS/GCP, GCP PAM URL, etc.
-  accessGroupServiceIdentity?: string; // Ex: fury://apps/..., arn:aws:iam::..., sa-...@...iam.gserviceaccount.com
+  accessGroupRequestUrl?: string; // URL customizada: PR Terraform AWS/GCP, GCP PAM URL, etc.
+  accessGroupServiceIdentity?: string; // Ex: arn:aws:iam::..., sa-...@...iam.gserviceaccount.com
 
   // Etapa 3: PR de implementação do SDK (Lib de Mock)
   sdkPrStatus: ApiOnboardingStepState;
@@ -374,7 +373,6 @@ export interface WorkspaceInvitation {
 }
 
 export type AccessGroupProviderType =
-  | 'FURY'
   | 'AWS_IAM'
   | 'GCP_IAM'
   | 'AZURE_ENTRA'
@@ -390,7 +388,7 @@ export type AccessGroupRequestIntakeMode =
 export interface ApiAccessGroupRequestItem {
   id: string;
   apiName: string;
-  serviceIdentifier: string; // Ex: fury_app_id, AWS Role ARN, GCP Service Account, etc.
+  serviceIdentifier: string; // Ex: AWS Role ARN, GCP Service Account, etc.
   projectName: string;
   environment: 'Desenvolvimento' | 'Homologação' | 'Produção';
   provider: AccessGroupProviderType;
@@ -407,13 +405,11 @@ export type NoSqlEngineType =
   | 'DYNAMODB'
   | 'FIRESTORE'
   | 'REDIS'
-  | 'CASSANDRA'
-  | 'FURY_NOSQL';
+  | 'CASSANDRA';
 
 export type NoSqlAuthMode =
   | 'SCRAM_SHA_256'
   | 'CLOUD_IAM_ROLE'
-  | 'FURY_SERVICE_TOKEN'
   | 'MTLS_CERTIFICATE'
   | 'VAULT_SECRET_REF';
 
@@ -445,7 +441,7 @@ export interface WorkspaceSettingsConfig {
   mockLibTimeoutMs?: number;
   mockLibFallbackToRealOnTimeout?: boolean;
 
-  // 2. Access Group da API de Mock & Fluxo de Solicitação (Fury / AWS / Cloud / etc.)
+  // 2. Access Group da API de Mock & Fluxo de Solicitação (AWS / Cloud / etc.)
   accessGroupName?: string;
   accessGroupOwnerTeam?: string;
   accessGroupProvider?: AccessGroupProviderType;

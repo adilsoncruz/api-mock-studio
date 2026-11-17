@@ -7,7 +7,7 @@ import (
 )
 
 // Store defines the database-agnostic interface for the Scenario Mock Platform & Studio.
-// Implementations can be backed by MongoDB, AWS DynamoDB, Fury NoSQL, In-Memory, or Embedded KV stores.
+// Implementations can be backed by MongoDB, AWS DynamoDB, In-Memory, or Embedded KV stores.
 type Store interface {
 	Close(ctx context.Context) error
 

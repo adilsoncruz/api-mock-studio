@@ -54,13 +54,15 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
   const selectedScenario =
     scenarios.find((s) => s.id === scenarioId) || scenarios[0];
 
+  const currentIntegrations = selectedScenario?.integrations || [];
+
   const [integrationId, setIntegrationId] = useState<string>(
-    initialIntegrationId || selectedScenario?.integrations[0]?.id || 'int_ecom_cliente'
+    initialIntegrationId || currentIntegrations[0]?.id || 'int_ecom_cliente'
   );
 
   const selectedIntegration =
-    selectedScenario?.integrations.find((i) => i.id === integrationId) ||
-    selectedScenario?.integrations[0];
+    currentIntegrations.find((i) => i.id === integrationId) ||
+    currentIntegrations[0];
 
   // Collapsible request builder sections
   const [headersExpanded, setHeadersExpanded] = useState(true);
@@ -115,7 +117,7 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
   }, [selectedIntegration]);
 
   const triggerEvaluation = async () => {
-    if (!selectedScenario || !selectedIntegration) return;
+    if (!selectedScenario) return;
     setEvaluating(true);
     try {
       const headersObj: Record<string, string> = {};
@@ -133,7 +135,7 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
 
       const res = await onEvaluate({
         scenarioId: selectedScenario.id,
-        integrationId: selectedIntegration.id,
+        integrationId: selectedIntegration?.id || '',
         method,
         endpoint,
         headers: headersObj,
@@ -213,8 +215,11 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                 const newId = e.target.value;
                 setScenarioId(newId);
                 const sc = scenarios.find((s) => s.id === newId);
-                if (sc && sc.integrations[0]) {
-                  setIntegrationId(sc.integrations[0].id);
+                const scIntegs = sc?.integrations || [];
+                if (scIntegs[0]) {
+                  setIntegrationId(scIntegs[0].id);
+                } else {
+                  setIntegrationId('');
                 }
               }}
               aria-label="Selecionar cenário"
@@ -243,7 +248,10 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
               aria-label="Selecionar integração"
               className="appearance-none pl-9 pr-9 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-[13px] font-medium text-white outline-none cursor-pointer min-w-[220px]"
             >
-              {(selectedScenario?.integrations || []).map((integ) => (
+              {currentIntegrations.length === 0 && (
+                <option value="">Nenhuma integração cadastrada</option>
+              )}
+              {currentIntegrations.map((integ) => (
                 <option key={integ.id} value={integ.id}>
                   {integ.name}
                 </option>

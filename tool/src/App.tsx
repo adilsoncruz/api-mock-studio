@@ -30,6 +30,7 @@ import { StudioMatchInspectorPage } from './pages/StudioMatchInspectorPage';
 import { StudioRequestHistoryPage } from './pages/StudioRequestHistoryPage';
 import { StudioUsersPage } from './pages/StudioUsersPage';
 import { StudioSettingsPage } from './pages/StudioSettingsPage';
+import { ErrorBoundary } from './components/atoms/ErrorBoundary';
 
 const SSO_STORAGE_KEY = 'ams_sso_session_v2';
 
@@ -60,11 +61,11 @@ const DEFAULT_SETTINGS: WorkspaceSettingsConfig = {
   mockLibFallbackToRealOnTimeout: true,
   accessGroupName: 'ag-api-mock-studio-consumers',
   accessGroupOwnerTeam: 'infra-platform-engineering',
-  accessGroupProvider: 'FURY',
+  accessGroupProvider: 'AWS_IAM',
   accessGroupScopes: 'mock:resolve, scenario:read, telemetry:write',
   accessRequestIntakeMode: 'PROVIDER_NATIVE_FLOW',
   accessRequestWebhookUrl: 'https://api-mock-studio.internal.empresa.com/api/v1/access-group/webhook',
-  accessRequestPortalUrl: 'https://fury.internal.empresa.com/access-groups/ag-api-mock-studio-consumers',
+  accessRequestPortalUrl: 'https://infra.internal.empresa.com/access-groups/ag-api-mock-studio-consumers',
   accessRequestNotificationChannel: '#infra-mock-studio-access',
   accessRequestAutoApproveNonProd: true,
   accessRequestRequiredMetadata: [
@@ -78,10 +79,10 @@ const DEFAULT_SETTINGS: WorkspaceSettingsConfig = {
     {
       id: 'ag_req_01',
       apiName: 'orders-orchestrator-api',
-      serviceIdentifier: 'fury://apps/orders-orchestrator-api (scope: production)',
+      serviceIdentifier: 'arn:aws:iam::491028374120:role/orders-orchestrator-api-stg',
       projectName: 'Pedidos',
       environment: 'Homologação',
-      provider: 'FURY',
+      provider: 'AWS_IAM',
       requestedBy: 'Lucas Mendes',
       requesterTeam: 'Checkout & Orders',
       justification: 'Habilitar lib de mock para simular integrações de pagamento e antifraude em staging.',
@@ -106,10 +107,10 @@ const DEFAULT_SETTINGS: WorkspaceSettingsConfig = {
     {
       id: 'ag_req_03',
       apiName: 'api-ecommerce-checkout',
-      serviceIdentifier: 'fury://apps/api-ecommerce-checkout (scope: staging)',
+      serviceIdentifier: 'arn:aws:iam::491028374120:role/api-ecommerce-checkout-stg',
       projectName: 'E-commerce',
       environment: 'Homologação',
-      provider: 'FURY',
+      provider: 'AWS_IAM',
       requestedBy: 'Adilson Cruz',
       requesterTeam: 'Engenharia E-commerce',
       justification: 'Integração principal da lib de mock no fluxo de compra.',
@@ -551,7 +552,8 @@ export function App() {
         </>
       }
     >
-      {activeSection === 'dashboard' && (
+      <ErrorBoundary key={activeSection}>
+        {activeSection === 'dashboard' && (
         <StudioDashboardPage
           projects={projects}
           apis={apis}
@@ -714,6 +716,7 @@ export function App() {
             onOpenSsoConfigModal={() => setShowSsoModal(true)}
           />
         )}
+      </ErrorBoundary>
     </StudioAppShell>
   );
 }

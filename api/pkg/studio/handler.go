@@ -98,7 +98,7 @@ func initStore(cfg Config) storage.Store {
 		log.Println("[INFO] Studio Storage Engine: MemoryStore (in-memory mode)")
 		return storage.NewMemoryStore()
 
-	case "dynamodb", "fury", "aws":
+	case "dynamodb", "aws":
 		tbl := cfg.DynamoDBTable
 		if tbl == "" {
 			tbl = "scenario_mock_platform"

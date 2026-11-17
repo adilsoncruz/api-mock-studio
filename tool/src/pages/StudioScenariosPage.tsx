@@ -320,7 +320,7 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
     setEditingScenario(null);
     setModalName('');
     setModalDescription('');
-    setModalProjectId(projects[0]?.id || selectedProjectId || '');
+    setModalProjectId(selectedProjectId && selectedProjectId !== 'ALL' ? selectedProjectId : '');
     setModalEnv('Staging');
     setModalStatus('Ativo');
     setModalTags('');
@@ -331,7 +331,7 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
     setEditingScenario(sc);
     setModalName(sc.name);
     setModalDescription(sc.description || '');
-    setModalProjectId(sc.projectId || projects[0]?.id || '');
+    setModalProjectId(sc.projectId || '');
     setModalEnv(sc.environment || 'Staging');
     setModalStatus(sc.status || 'Ativo');
     setModalTags((sc.tags || []).join(', '));
@@ -350,7 +350,7 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
       {
         name: modalName.trim(),
         description: modalDescription.trim(),
-        projectId: modalProjectId || projects[0]?.id || '',
+        projectId: modalProjectId || '',
         environment: modalEnv,
         status: modalStatus,
         tags,
@@ -452,14 +452,14 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#C4CDD8] mb-1">
-                Projeto
+                Projeto (Opcional)
               </label>
               <select
                 value={modalProjectId}
                 onChange={(e) => setModalProjectId(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-[#0B0E14] border border-[#242E3D] text-xs text-white outline-none cursor-pointer"
               >
-                {projects.length === 0 && <option value="">Sem Projetos</option>}
+                <option value="">Nenhum / Global (Sem Projeto)</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
