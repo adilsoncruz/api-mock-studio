@@ -104,8 +104,8 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 			continue
 		}
 
-		// 6. TargetHost match (if specified, match against req.Host or URL)
-		if m.TargetHost != "" && req.Host != "" {
+		// 6. TargetHost match (on Egress or when Host is not an IP/generic port)
+		if req.Direction != normalize.DirectionIngress && m.TargetHost != "" && req.Host != "" {
 			reqHostClean := strings.ToLower(strings.Split(req.Host, ":")[0])
 			targetHostClean := strings.ToLower(strings.Split(m.TargetHost, ":")[0])
 			if reqHostClean != targetHostClean && !strings.Contains(reqHostClean, targetHostClean) {
