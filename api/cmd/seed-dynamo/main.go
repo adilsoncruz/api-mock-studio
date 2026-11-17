@@ -160,7 +160,7 @@ func main() {
 	mck1 := domain.StudioMock{
 		ID:          "mck_pagamentos_503",
 		Name:        "Simulação de Erro 503 no Pagamento",
-		Description: "Retorna 503 quando qualquer serviço chama o serviço de pagamentos",
+		Description: "Retorna 503 quando qualquer serviço chama o serviço de pagamentos (com regra opcional de document.type == CUSTOMER)",
 		ProjectId:   "proj_demo",
 		ScenarioId:  "cenario_falha_pagamentos",
 		OriginApiId: "", // Qualquer origem
@@ -168,6 +168,24 @@ func main() {
 		Method:      "POST",
 		Endpoint:    "/process",
 		Status:      "Ativo",
+		MatchingGroups: []domain.MatchingRuleGroup{
+			{
+				ID:              "grp_cliente_falha",
+				Name:            "Filtro de Documento Cliente",
+				LogicalOperator: "AND",
+				Conditions: []domain.MatchingCondition{
+					{
+						ID:            "cond_customer",
+						Source:        "BODY_JSONPATH",
+						Field:         "document.type",
+						Operator:      "EQUALS",
+						ExpectedValue: "CUSTOMER",
+						Weight:        30,
+						Required:      false,
+					},
+				},
+			},
+		},
 		Response: domain.StudioMockResponse{
 			Status:   503,
 			BodyType: "JSON",
@@ -186,6 +204,54 @@ func main() {
 		log.Fatalf("Erro ao criar mock %s: %v", mck1.ID, err)
 	}
 	fmt.Printf("  + Mock criado: %s -> %s /process (503)\n", mck1.Name, mck1.TargetApiId)
+
+	mck1VIP := domain.StudioMock{
+		ID:          "mck_pagamentos_vip_aprovado",
+		Name:        "Bypass VIP de Pagamentos (Aprovação Especial)",
+		Description: "Regra dinâmica de alta prioridade: clientes VIP não sofrem a falha 503 e recebem 200 OK",
+		ProjectId:   "proj_demo",
+		ScenarioId:  "cenario_falha_pagamentos",
+		OriginApiId: "",
+		TargetApiId: "api_pagamentos",
+		Method:      "POST",
+		Endpoint:    "/process",
+		Status:      "Ativo",
+		MatchingGroups: []domain.MatchingRuleGroup{
+			{
+				ID:              "grp_vip_bypass",
+				Name:            "Regra Cliente VIP",
+				LogicalOperator: "AND",
+				Conditions: []domain.MatchingCondition{
+					{
+						ID:            "cond_vip",
+						Source:        "BODY_JSONPATH",
+						Field:         "document.type",
+						Operator:      "EQUALS",
+						ExpectedValue: "VIP",
+						Weight:        50,
+						Required:      true,
+					},
+				},
+			},
+		},
+		Response: domain.StudioMockResponse{
+			Status:   200,
+			BodyType: "JSON",
+			Headers: []domain.HeaderKeyValue{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Body: `{"status":"APROVADO_VIP","service":"pagamentos.empresa.interno","nature":"MOCKED_VIP_BYPASS","autorizacao":"VIP-AUTH-9999","mensagem":"Pagamento VIP aprovado com bypass de resiliência via matching dinâmico!","timestamp":"` + nowStr + `"}`,
+		},
+		Priority:  10,
+		Tags:      []string{"pagamentos", "vip", "200", "matching"},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateMock(ctx, mck1VIP); err != nil {
+		log.Fatalf("Erro ao criar mock %s: %v", mck1VIP.ID, err)
+	}
+	fmt.Printf("  + Mock criado: %s -> %s /process (200 VIP)\n", mck1VIP.Name, mck1VIP.TargetApiId)
 
 	// 4. Cenário 2: Falha 409 em Estoque
 	sc2 := domain.StudioScenario{
@@ -383,6 +449,214 @@ func main() {
 		log.Fatalf("Erro ao criar mock %s: %v", mck4.ID, err)
 	}
 	fmt.Printf("  + Mock criado: %s -> %s /process (origem: %s)\n", mck4.Name, mck4.TargetApiId, mck4.OriginApiId)
+
+	// 7. Cenário 5: Teste de Matching Dinâmico por Payload (Regras de Body JSONPath)
+	sc5 := domain.StudioScenario{
+		ID:          "cenario_matching_dinamico",
+		Name:        "Simulação de Matching Dinâmico por Payload (Regras JSON)",
+		Description: "Avalia dinamicamente o body da requisição ($.document.type) para selecionar entre PIX, Cartão PJ, Risco/Bloqueio ou Fallback Geral.",
+		ProjectId:   "proj_demo",
+		Environment: "AWS",
+		Status:      "Ativo",
+		Tags:        []string{"matching", "rules", "jsonpath", "dynamic"},
+		Integrations: []domain.ScenarioIntegrationConfig{
+			{
+				ID:                  "int_matching_pagamentos",
+				Name:                "Integração com Motor de Matching",
+				OriginApiId:         "api_checkout",
+				TargetApiId:         "api_pagamentos",
+				Endpoint:            "/process",
+				Method:              "POST",
+				ResolutionStrategy:  "AUTOMATIC_MATCHING",
+				Mode:                "MOCK",
+			},
+		},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateScenario(ctx, sc5); err != nil {
+		log.Fatalf("Erro ao criar cenário %s: %v", sc5.ID, err)
+	}
+	fmt.Printf("  + Cenário criado: %s (%s)\n", sc5.Name, sc5.ID)
+
+	// Mock A: document.type == "CUSTOMER"
+	mck5Customer := domain.StudioMock{
+		ID:          "mck_dinamico_pix_cliente",
+		Name:        "Pagamento Aprovado - Cliente Final (PIX)",
+		Description: "Regra dinâmica: dispara quando $.document.type == 'CUSTOMER'",
+		ProjectId:   "proj_demo",
+		ScenarioId:  "cenario_matching_dinamico",
+		OriginApiId: "",
+		TargetApiId: "api_pagamentos",
+		Method:      "POST",
+		Endpoint:    "/process",
+		Status:      "Ativo",
+		MatchingGroups: []domain.MatchingRuleGroup{
+			{
+				ID:              "grp_match_customer",
+				Name:            "Validação Tipo Cliente Final",
+				LogicalOperator: "AND",
+				Conditions: []domain.MatchingCondition{
+					{
+						ID:            "cond_cust",
+						Source:        "BODY_JSONPATH",
+						Field:         "document.type",
+						Operator:      "EQUALS",
+						ExpectedValue: "CUSTOMER",
+						Weight:        30,
+						Required:      true,
+					},
+				},
+			},
+		},
+		Response: domain.StudioMockResponse{
+			Status:   200,
+			BodyType: "JSON",
+			Headers: []domain.HeaderKeyValue{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Body: `{"status":"APROVADO_PIX","service":"pagamentos.empresa.interno","nature":"MOCKED_MATCH_CUSTOMER","mockId":"mck_dinamico_pix_cliente","matchedRule":"document.type==CUSTOMER","mensagem":"Match dinâmico por payload validado com sucesso!","score":30,"timestamp":"` + nowStr + `"}`,
+		},
+		Priority:  10,
+		Tags:      []string{"matching", "customer", "pix"},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateMock(ctx, mck5Customer); err != nil {
+		log.Fatalf("Erro ao criar mock %s: %v", mck5Customer.ID, err)
+	}
+	fmt.Printf("  + Mock criado: %s (document.type=CUSTOMER)\n", mck5Customer.Name)
+
+	// Mock B: document.type == "CORPORATE"
+	mck5Corporate := domain.StudioMock{
+		ID:          "mck_dinamico_cartao_corp",
+		Name:        "Pagamento Aprovado - Conta Corporativa (PJ)",
+		Description: "Regra dinâmica: dispara quando $.document.type == 'CORPORATE'",
+		ProjectId:   "proj_demo",
+		ScenarioId:  "cenario_matching_dinamico",
+		OriginApiId: "",
+		TargetApiId: "api_pagamentos",
+		Method:      "POST",
+		Endpoint:    "/process",
+		Status:      "Ativo",
+		MatchingGroups: []domain.MatchingRuleGroup{
+			{
+				ID:              "grp_match_corporate",
+				Name:            "Validação Conta PJ",
+				LogicalOperator: "AND",
+				Conditions: []domain.MatchingCondition{
+					{
+						ID:            "cond_corp",
+						Source:        "BODY_JSONPATH",
+						Field:         "document.type",
+						Operator:      "EQUALS",
+						ExpectedValue: "CORPORATE",
+						Weight:        30,
+						Required:      true,
+					},
+				},
+			},
+		},
+		Response: domain.StudioMockResponse{
+			Status:   200,
+			BodyType: "JSON",
+			Headers: []domain.HeaderKeyValue{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Body: `{"status":"APROVADO_CORPORATIVO","service":"pagamentos.empresa.interno","nature":"MOCKED_MATCH_CORPORATE","mockId":"mck_dinamico_cartao_corp","matchedRule":"document.type==CORPORATE","mensagem":"Match dinâmico corporativo aprovado via invoice PJ!","score":30,"timestamp":"` + nowStr + `"}`,
+		},
+		Priority:  10,
+		Tags:      []string{"matching", "corporate", "invoice"},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateMock(ctx, mck5Corporate); err != nil {
+		log.Fatalf("Erro ao criar mock %s: %v", mck5Corporate.ID, err)
+	}
+	fmt.Printf("  + Mock criado: %s (document.type=CORPORATE)\n", mck5Corporate.Name)
+
+	// Mock C: document.type == "BLOCKED"
+	mck5Blocked := domain.StudioMock{
+		ID:          "mck_dinamico_recusado_risco",
+		Name:        "Recusa por Análise de Fraude / Risco",
+		Description: "Regra dinâmica de alta prioridade: dispara 422 quando $.document.type == 'BLOCKED'",
+		ProjectId:   "proj_demo",
+		ScenarioId:  "cenario_matching_dinamico",
+		OriginApiId: "",
+		TargetApiId: "api_pagamentos",
+		Method:      "POST",
+		Endpoint:    "/process",
+		Status:      "Ativo",
+		MatchingGroups: []domain.MatchingRuleGroup{
+			{
+				ID:              "grp_match_blocked",
+				Name:            "Filtro de Fraude e Documento Bloqueado",
+				LogicalOperator: "AND",
+				Conditions: []domain.MatchingCondition{
+					{
+						ID:            "cond_blocked",
+						Source:        "BODY_JSONPATH",
+						Field:         "document.type",
+						Operator:      "EQUALS",
+						ExpectedValue: "BLOCKED",
+						Weight:        50,
+						Required:      true,
+					},
+				},
+			},
+		},
+		Response: domain.StudioMockResponse{
+			Status:   422,
+			BodyType: "JSON",
+			Headers: []domain.HeaderKeyValue{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Body: `{"status":"RECUSADO_RISCO","service":"pagamentos.empresa.interno","nature":"MOCKED_MATCH_BLOCKED","mockId":"mck_dinamico_recusado_risco","error":"Transação bloqueada por regra antifraude","score":50,"timestamp":"` + nowStr + `"}`,
+		},
+		Priority:  20,
+		Tags:      []string{"matching", "antifraude", "422"},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateMock(ctx, mck5Blocked); err != nil {
+		log.Fatalf("Erro ao criar mock %s: %v", mck5Blocked.ID, err)
+	}
+	fmt.Printf("  + Mock criado: %s (document.type=BLOCKED)\n", mck5Blocked.Name)
+
+	// Mock D: Fallback Geral
+	mck5Fallback := domain.StudioMock{
+		ID:          "mck_dinamico_fallback",
+		Name:        "Fallback Padrão de Pagamentos",
+		Description: "Mock padrão executado quando nenhuma das regras específicas de document.type é atendida",
+		ProjectId:   "proj_demo",
+		ScenarioId:  "cenario_matching_dinamico",
+		OriginApiId: "",
+		TargetApiId: "api_pagamentos",
+		Method:      "POST",
+		Endpoint:    "/process",
+		Status:      "Ativo",
+		Response: domain.StudioMockResponse{
+			Status:   200,
+			BodyType: "JSON",
+			Headers: []domain.HeaderKeyValue{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Body: `{"status":"APROVADO_PADRAO","service":"pagamentos.empresa.interno","nature":"MOCKED_FALLBACK_DEFAULT","mockId":"mck_dinamico_fallback","mensagem":"Nenhuma regra de documento bateu; fallback padrão assumiu o mock.","score":0,"timestamp":"` + nowStr + `"}`,
+		},
+		Priority:  1,
+		Tags:      []string{"matching", "fallback", "default"},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateMock(ctx, mck5Fallback); err != nil {
+		log.Fatalf("Erro ao criar mock %s: %v", mck5Fallback.ID, err)
+	}
+	fmt.Printf("  + Mock criado: %s (Fallback Geral)\n", mck5Fallback.Name)
 
 	fmt.Println("\n[SUCESSO] Base DynamoDB limpa e populada com os DNS e rotas internas oficiais.")
 }

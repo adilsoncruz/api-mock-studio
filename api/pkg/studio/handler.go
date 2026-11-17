@@ -11,6 +11,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -495,18 +498,19 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type proxyMockItem struct {
-		ID          string        `json:"id"`
-		ScenarioID  string        `json:"scenarioId"`
-		ProjectID   string        `json:"projectId"`
-		TargetApiID string        `json:"targetApiId,omitempty"`
-		TargetHost  string        `json:"targetHost,omitempty"`
-		OriginApiID string        `json:"originApiId,omitempty"`
-		OriginHost  string        `json:"originHost,omitempty"`
-		Method      string        `json:"method"`
-		Endpoint    string        `json:"endpoint"`
-		Status      string        `json:"status"`
-		Priority    int           `json:"priority"`
-		Response    proxyResponse `json:"response"`
+		ID             string                     `json:"id"`
+		ScenarioID     string                     `json:"scenarioId"`
+		ProjectID      string                     `json:"projectId"`
+		TargetApiID    string                     `json:"targetApiId,omitempty"`
+		TargetHost     string                     `json:"targetHost,omitempty"`
+		OriginApiID    string                     `json:"originApiId,omitempty"`
+		OriginHost     string                     `json:"originHost,omitempty"`
+		Method         string                     `json:"method"`
+		Endpoint       string                     `json:"endpoint"`
+		Status         string                     `json:"status"`
+		Priority       int                        `json:"priority"`
+		MatchingGroups []domain.MatchingRuleGroup `json:"matchingGroups,omitempty"`
+		Response       proxyResponse              `json:"response"`
 	}
 
 	apis, _ := s.store.ListApis(r.Context())
@@ -557,17 +561,18 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 		}
 
 		result = append(result, proxyMockItem{
-			ID:          m.ID,
-			ScenarioID:  m.ScenarioId,
-			ProjectID:   m.ProjectId,
-			TargetApiID: m.TargetApiId,
-			TargetHost:  targetHost,
-			OriginApiID: m.OriginApiId,
-			OriginHost:  originHost,
-			Method:      m.Method,
-			Endpoint:    m.Endpoint,
-			Status:      m.Status,
-			Priority:    m.Priority,
+			ID:             m.ID,
+			ScenarioID:     m.ScenarioId,
+			ProjectID:      m.ProjectId,
+			TargetApiID:    m.TargetApiId,
+			TargetHost:     targetHost,
+			OriginApiID:    m.OriginApiId,
+			OriginHost:     originHost,
+			Method:         m.Method,
+			Endpoint:       m.Endpoint,
+			Status:         m.Status,
+			Priority:       m.Priority,
+			MatchingGroups: m.MatchingGroups,
 			Response: proxyResponse{
 				Status:  m.Response.Status,
 				Headers: headersMap,
@@ -1141,11 +1146,412 @@ func (s *Server) handleRequestAccess(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (s *Server) handleMatchInspectorEvaluate(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"evaluatedAt":        time.Now().UTC().Format(time.RFC3339),
-		"evaluationTimeMs":   2,
-		"resolutionStrategy": "AUTOMATIC_MATCHING",
-		"candidates":         []any{},
+type matchInspectorEvalRequest struct {
+	ScenarioID      string            `json:"scenarioId"`
+	IntegrationID   string            `json:"integrationId"`
+	Method          string            `json:"method"`
+	Endpoint        string            `json:"endpoint"`
+	Headers         map[string]string `json:"headers"`
+	Query           map[string]string `json:"query"`
+	Body            string            `json:"body"`
+	RecordInHistory bool              `json:"recordInHistory"`
+}
+
+func extractJSONPathField(data any, path string) (any, bool) {
+	cleanPath := strings.TrimPrefix(path, "$.")
+	cleanPath = strings.TrimPrefix(cleanPath, "$")
+	cleanPath = strings.TrimPrefix(cleanPath, ".")
+	parts := strings.Split(cleanPath, ".")
+
+	current := data
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		m, ok := current.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		val, exists := m[part]
+		if !exists {
+			return nil, false
+		}
+		current = val
+	}
+	return current, true
+}
+
+func evalConditionMatch(cond domain.MatchingCondition, headers map[string]string, query map[string]string, parsedBody map[string]any) (bool, string, float64) {
+	var actualStr string
+	var found bool
+
+	switch strings.ToUpper(cond.Source) {
+	case "HEADER":
+		for k, v := range headers {
+			if strings.EqualFold(k, cond.Field) {
+				actualStr = v
+				found = true
+				break
+			}
+		}
+	case "QUERY_PARAM", "QUERY":
+		if query != nil {
+			actualStr = query[cond.Field]
+			found = actualStr != ""
+		}
+	case "BODY_JSONPATH", "BODY":
+		if parsedBody != nil {
+			val, exists := extractJSONPathField(parsedBody, cond.Field)
+			if exists {
+				found = true
+				actualStr = fmt.Sprintf("%v", val)
+			}
+		}
+	default:
+		if parsedBody != nil {
+			val, exists := extractJSONPathField(parsedBody, cond.Field)
+			if exists {
+				found = true
+				actualStr = fmt.Sprintf("%v", val)
+			}
+		}
+	}
+
+	op := strings.ToUpper(cond.Operator)
+	if op == "" {
+		op = "EQUALS"
+	}
+
+	matched := false
+	switch op {
+	case "EQUALS":
+		matched = strings.EqualFold(strings.TrimSpace(actualStr), strings.TrimSpace(cond.ExpectedValue))
+	case "NOT_EQUALS":
+		matched = !strings.EqualFold(strings.TrimSpace(actualStr), strings.TrimSpace(cond.ExpectedValue))
+	case "CONTAINS":
+		matched = strings.Contains(strings.ToLower(actualStr), strings.ToLower(cond.ExpectedValue))
+	case "REGEX":
+		re, err := regexp.Compile(cond.ExpectedValue)
+		if err == nil {
+			matched = re.MatchString(actualStr)
+		}
+	case "EXISTS":
+		matched = found
+	case "GREATER_THAN":
+		actNum, err1 := strconv.ParseFloat(actualStr, 64)
+		expNum, err2 := strconv.ParseFloat(cond.ExpectedValue, 64)
+		matched = err1 == nil && err2 == nil && actNum > expNum
+	case "LESS_THAN":
+		actNum, err1 := strconv.ParseFloat(actualStr, 64)
+		expNum, err2 := strconv.ParseFloat(cond.ExpectedValue, 64)
+		matched = err1 == nil && err2 == nil && actNum < expNum
+	default:
+		matched = strings.EqualFold(strings.TrimSpace(actualStr), strings.TrimSpace(cond.ExpectedValue))
+	}
+
+	w := cond.Weight
+	if w <= 0 {
+		w = 10.0
+	}
+
+	earned := 0.0
+	if matched {
+		earned = w
+	}
+	return matched, actualStr, earned
+}
+
+func (s *Server) handleMatchInspectorEvaluate(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	var req matchInspectorEvalRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	ctx := r.Context()
+	mocks, _ := s.store.ListMocks(ctx)
+	scenarios, _ := s.store.ListScenarios(ctx)
+	apis, _ := s.store.ListApis(ctx)
+
+	var currentScenario *domain.StudioScenario
+	for _, sc := range scenarios {
+		if sc.ID == req.ScenarioID {
+			scCopy := sc
+			currentScenario = &scCopy
+			break
+		}
+	}
+
+	scenarioName := req.ScenarioID
+	if currentScenario != nil {
+		scenarioName = currentScenario.Name
+	}
+
+	var parsedBody map[string]any
+	if strings.TrimSpace(req.Body) != "" {
+		_ = json.Unmarshal([]byte(req.Body), &parsedBody)
+	}
+
+	targetEndpoint := req.Endpoint
+	if targetEndpoint != "" && !strings.HasPrefix(targetEndpoint, "/") {
+		targetEndpoint = "/" + targetEndpoint
+	}
+
+	type evaluatedConditionDetail struct {
+		ConditionID     string  `json:"conditionId"`
+		GroupName       string  `json:"groupName"`
+		LogicalOperator string  `json:"logicalOperator"`
+		Source          string  `json:"source"`
+		Field           string  `json:"field"`
+		Operator        string  `json:"operator"`
+		ExpectedValue   string  `json:"expectedValue"`
+		ActualValue     string  `json:"actualValue"`
+		Matched         bool    `json:"matched"`
+		Required        bool    `json:"required"`
+		Weight          float64 `json:"weight"`
+		EarnedWeight    float64 `json:"earnedWeight"`
+	}
+
+	type evaluatedGroupSummary struct {
+		GroupID         string `json:"groupId"`
+		GroupName       string `json:"groupName"`
+		LogicalOperator string `json:"logicalOperator"`
+		Passed          bool   `json:"passed"`
+		MatchedCount    int    `json:"matchedCount"`
+		TotalCount      int    `json:"totalCount"`
+	}
+
+	type evaluatedMockCandidate struct {
+		MockID                 string                     `json:"mockId"`
+		MockName               string                     `json:"mockName"`
+		HTTPStatus             int                        `json:"httpStatus"`
+		Eligible               bool                       `json:"eligible"`
+		Matched                bool                       `json:"matched"`
+		TotalScore             float64                    `json:"totalScore"`
+		MaxPossibleScore       float64                    `json:"maxPossibleScore"`
+		Priority               int                        `json:"priority"`
+		SelectionReason        string                     `json:"selectionReason"`
+		RejectionReason        string                     `json:"rejectionReason,omitempty"`
+		EvaluatedConditions    []evaluatedConditionDetail `json:"evaluatedConditions"`
+		EvaluatedGroupsSummary []evaluatedGroupSummary    `json:"evaluatedGroupsSummary"`
+	}
+
+	var candidates []evaluatedMockCandidate
+
+	for _, m := range mocks {
+		// Filter by scenario
+		if req.ScenarioID != "" && req.ScenarioID != "ALL" && m.ScenarioId != req.ScenarioID {
+			continue
+		}
+
+		mockEndpoint := m.Endpoint
+		if !strings.HasPrefix(mockEndpoint, "/") {
+			mockEndpoint = "/" + mockEndpoint
+		}
+
+		eligible := true
+		rejection := ""
+
+		if m.Status != "Ativo" && m.Status != "ACTIVE" && m.Status != "" {
+			eligible = false
+			rejection = "Mock desativado no Studio."
+		} else if targetEndpoint != "" && mockEndpoint != targetEndpoint {
+			eligible = false
+			rejection = fmt.Sprintf("Endpoint divergente: esperado '%s', mock configurado para '%s'.", targetEndpoint, mockEndpoint)
+		} else if req.Method != "" && !strings.EqualFold(m.Method, req.Method) {
+			eligible = false
+			rejection = fmt.Sprintf("Método HTTP divergente: esperado '%s', mock '%s'.", req.Method, m.Method)
+		}
+
+		var condDetails []evaluatedConditionDetail
+		var groupSummaries []evaluatedGroupSummary
+		totalEarned := 0.0
+		maxScore := 0.0
+		allGroupsPassed := true
+
+		if len(m.MatchingGroups) > 0 {
+			for _, grp := range m.MatchingGroups {
+				isOr := strings.ToUpper(grp.LogicalOperator) == "OR"
+				gPassed := true
+				gMatchedCount := 0
+				gTotal := len(grp.Conditions)
+
+				for _, cond := range grp.Conditions {
+					isMatched, actualVal, earned := evalConditionMatch(cond, req.Headers, req.Query, parsedBody)
+					weight := cond.Weight
+					if weight <= 0 {
+						weight = 10.0
+					}
+					maxScore += weight
+					totalEarned += earned
+
+					condDetails = append(condDetails, evaluatedConditionDetail{
+						ConditionID:     cond.ID,
+						GroupName:       grp.Name,
+						LogicalOperator: grp.LogicalOperator,
+						Source:          cond.Source,
+						Field:           cond.Field,
+						Operator:        cond.Operator,
+						ExpectedValue:   cond.ExpectedValue,
+						ActualValue:     actualVal,
+						Matched:         isMatched,
+						Required:        cond.Required,
+						Weight:          weight,
+						EarnedWeight:    earned,
+					})
+
+					if isMatched {
+						gMatchedCount++
+					} else {
+						if !isOr && cond.Required {
+							gPassed = false
+						}
+					}
+				}
+
+				if isOr {
+					gPassed = gMatchedCount > 0
+				} else if gMatchedCount < gTotal {
+					gPassed = false
+				}
+
+				if !gPassed {
+					allGroupsPassed = false
+				}
+
+				groupSummaries = append(groupSummaries, evaluatedGroupSummary{
+					GroupID:         grp.ID,
+					GroupName:       grp.Name,
+					LogicalOperator: grp.LogicalOperator,
+					Passed:          gPassed,
+					MatchedCount:    gMatchedCount,
+					TotalCount:      gTotal,
+				})
+			}
+		}
+
+		matched := eligible && allGroupsPassed
+		selReason := ""
+		if matched {
+			if len(m.MatchingGroups) > 0 {
+				selReason = fmt.Sprintf("Regras de matching aprovadas com pontuação %.0f/%.0f.", totalEarned, maxScore)
+			} else {
+				selReason = "Mock de fallback aprovado por correspondência de rota e método."
+			}
+		} else if eligible && !allGroupsPassed {
+			rejection = "Uma ou mais condições de matching (Header/Body/Query) não foram satisfeitas."
+		}
+
+		candidates = append(candidates, evaluatedMockCandidate{
+			MockID:                 m.ID,
+			MockName:               m.Name,
+			HTTPStatus:             m.Response.Status,
+			Eligible:               eligible,
+			Matched:                matched,
+			TotalScore:             totalEarned,
+			MaxPossibleScore:       maxScore,
+			Priority:               m.Priority,
+			SelectionReason:        selReason,
+			RejectionReason:        rejection,
+			EvaluatedConditions:    condDetails,
+			EvaluatedGroupsSummary: groupSummaries,
+		})
+	}
+
+	// Sort candidates: matched DESC -> totalScore DESC -> priority DESC -> mockId ASC
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].Matched != candidates[j].Matched {
+			return candidates[i].Matched
+		}
+		if candidates[i].TotalScore != candidates[j].TotalScore {
+			return candidates[i].TotalScore > candidates[j].TotalScore
+		}
+		if candidates[i].Priority != candidates[j].Priority {
+			return candidates[i].Priority > candidates[j].Priority
+		}
+		return candidates[i].MockID < candidates[j].MockID
 	})
+
+	var selectedMock *domain.StudioMock
+	if len(candidates) > 0 && candidates[0].Matched {
+		for _, m := range mocks {
+			if m.ID == candidates[0].MockID {
+				mCopy := m
+				selectedMock = &mCopy
+				break
+			}
+		}
+	}
+
+	// Resolve target and origin API names
+	targetApiName := "Serviço de Destino"
+	originApiName := "Qualquer Origem"
+	if selectedMock != nil {
+		for _, a := range apis {
+			if a.ID == selectedMock.TargetApiId {
+				targetApiName = a.Name
+			}
+			if a.ID == selectedMock.OriginApiId {
+				originApiName = a.Name
+			}
+		}
+	}
+
+	elapsed := time.Since(start).Milliseconds()
+
+	// Optionally record execution telemetry in history if requested
+	if req.RecordInHistory && selectedMock != nil {
+		hostVal := targetApiName
+		for _, a := range apis {
+			if a.ID == selectedMock.TargetApiId {
+				hostVal = strings.TrimPrefix(a.BaseUrl, "http://")
+				hostVal = strings.TrimPrefix(hostVal, "https://")
+				hostVal = strings.Split(hostVal, "/")[0]
+			}
+		}
+
+		histItem := domain.StudioRequestHistoryItem{
+			ID:                 randomID("req"),
+			TraceId:            "trace-" + randomID("eval"),
+			ExecutionId:        "exec-" + randomID("eval"),
+			ExecutionMode:      "MOCKED",
+			Timestamp:          time.Now().UTC().Format(time.RFC3339),
+			FormattedTimestamp: time.Now().Format("02/01/2006 15:04:05"),
+			ScenarioId:         req.ScenarioID,
+			IntegrationId:      req.IntegrationID,
+			OriginApiId:        originApiName,
+			Host:               hostVal,
+			TargetApiId:        selectedMock.TargetApiId,
+			Method:             req.Method,
+			Endpoint:           req.Endpoint,
+			HttpStatus:         selectedMock.Response.Status,
+			DurationMs:         float64(elapsed),
+			SelectedMockId:     selectedMock.ID,
+			MatchingResult:     "MATCHED",
+			ResolutionStrategy: "AUTOMATIC_MATCHING",
+			RequestBody:        req.Body,
+			ResponseBody:       selectedMock.Response.Body,
+			DiagnosticSummary:  fmt.Sprintf("Simulação de Match Inspector: selecionado mock %s.", selectedMock.ID),
+		}
+		_, _ = s.store.InsertHistoryItem(ctx, histItem)
+	}
+
+	res := map[string]any{
+		"evaluatedAt":        time.Now().UTC().Format(time.RFC3339),
+		"evaluationTimeMs":   elapsed,
+		"scenarioId":         req.ScenarioID,
+		"scenarioName":       scenarioName,
+		"integrationId":      req.IntegrationID,
+		"integrationName":    "Avaliação Automática",
+		"originApiName":      originApiName,
+		"targetApiName":      targetApiName,
+		"resolutionStrategy": "AUTOMATIC_MATCHING",
+		"selectedMock":       selectedMock,
+		"candidatesCount":    len(candidates),
+		"candidates":         candidates,
+	}
+
+	writeJSON(w, http.StatusOK, res)
 }

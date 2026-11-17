@@ -113,3 +113,123 @@ func TestEngine_ExpiredMock(t *testing.T) {
 		t.Errorf("expected expired mock to not match")
 	}
 }
+
+func TestEngine_DynamicMatchingRules(t *testing.T) {
+	localCache := cache.NewLocalCache()
+	localCache.Update([]cache.MockDefinition{
+		{
+			ID:         "mock_customer_pix",
+			ScenarioID: "cenario_dinamico",
+			Method:     "POST",
+			Endpoint:   "/process",
+			Status:     "Ativo",
+			Priority:   50,
+			MatchingGroups: []cache.MatchingRuleGroup{
+				{
+					ID:              "grp_customer",
+					Name:            "Regra Document Type Customer",
+					LogicalOperator: "AND",
+					Conditions: []cache.MatchingCondition{
+						{
+							ID:            "c1",
+							Source:        "BODY_JSONPATH",
+							Field:         "document.type",
+							Operator:      "EQUALS",
+							ExpectedValue: "CUSTOMER",
+							Weight:        30,
+							Required:      true,
+						},
+					},
+				},
+			},
+			Response: cache.MockResponse{
+				Status: 200,
+				Body:   `{"source":"MOCK_CUSTOMER"}`,
+			},
+		},
+		{
+			ID:         "mock_corporate_card",
+			ScenarioID: "cenario_dinamico",
+			Method:     "POST",
+			Endpoint:   "/process",
+			Status:     "Ativo",
+			Priority:   50,
+			MatchingGroups: []cache.MatchingRuleGroup{
+				{
+					ID:              "grp_corporate",
+					Name:            "Regra Corporate",
+					LogicalOperator: "AND",
+					Conditions: []cache.MatchingCondition{
+						{
+							ID:            "c2",
+							Source:        "BODY_JSONPATH",
+							Field:         "document.type",
+							Operator:      "EQUALS",
+							ExpectedValue: "CORPORATE",
+							Weight:        30,
+							Required:      true,
+						},
+					},
+				},
+			},
+			Response: cache.MockResponse{
+				Status: 200,
+				Body:   `{"source":"MOCK_CORPORATE"}`,
+			},
+		},
+		{
+			ID:         "mock_default_fallback",
+			ScenarioID: "cenario_dinamico",
+			Method:     "POST",
+			Endpoint:   "/process",
+			Status:     "Ativo",
+			Priority:   10,
+			// No matching groups = fallback (score 0)
+			Response: cache.MockResponse{
+				Status: 200,
+				Body:   `{"source":"MOCK_FALLBACK"}`,
+			},
+		},
+	}, 1)
+
+	engine := NewEngine(localCache)
+
+	// Test 1: Match CUSTOMER
+	reqCustomer := &normalize.ProxyRequest{
+		ScenarioID: "cenario_dinamico",
+		Method:     "POST",
+		Path:       "/process",
+		Headers:    make(http.Header),
+		Body:       []byte(`{"document": {"type": "CUSTOMER"}}`),
+	}
+	res1, err := engine.Match(context.Background(), reqCustomer)
+	if err != nil || !res1.Matched || res1.MockID != "mock_customer_pix" {
+		t.Fatalf("expected mock_customer_pix, got %+v (err: %v)", res1, err)
+	}
+
+	// Test 2: Match CORPORATE
+	reqCorporate := &normalize.ProxyRequest{
+		ScenarioID: "cenario_dinamico",
+		Method:     "POST",
+		Path:       "/process",
+		Headers:    make(http.Header),
+		Body:       []byte(`{"document": {"type": "CORPORATE"}}`),
+	}
+	res2, err := engine.Match(context.Background(), reqCorporate)
+	if err != nil || !res2.Matched || res2.MockID != "mock_corporate_card" {
+		t.Fatalf("expected mock_corporate_card, got %+v (err: %v)", res2, err)
+	}
+
+	// Test 3: Fallback when document.type is UNKNOWN
+	reqUnknown := &normalize.ProxyRequest{
+		ScenarioID: "cenario_dinamico",
+		Method:     "POST",
+		Path:       "/process",
+		Headers:    make(http.Header),
+		Body:       []byte(`{"document": {"type": "UNKNOWN"}}`),
+	}
+	res3, err := engine.Match(context.Background(), reqUnknown)
+	if err != nil || !res3.Matched || res3.MockID != "mock_default_fallback" {
+		t.Fatalf("expected fallback mock_default_fallback, got %+v (err: %v)", res3, err)
+	}
+}

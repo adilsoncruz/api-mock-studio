@@ -12,20 +12,39 @@ type MockResponse struct {
 	DelayMs int               `json:"delayMs"`
 }
 
+type MatchingCondition struct {
+	ID            string  `json:"id"`
+	Source        string  `json:"source"`
+	Field         string  `json:"field"`
+	Operator      string  `json:"operator"`
+	ExpectedValue string  `json:"expectedValue"`
+	Weight        float64 `json:"weight"`
+	Required      bool    `json:"required"`
+}
+
+type MatchingRuleGroup struct {
+	ID              string              `json:"id"`
+	Name            string              `json:"name"`
+	LogicalOperator string              `json:"logicalOperator"`
+	Conditions      []MatchingCondition `json:"conditions"`
+	SubGroups       []MatchingRuleGroup `json:"subGroups,omitempty"`
+}
+
 type MockDefinition struct {
-	ID          string       `json:"id"`
-	ScenarioID  string       `json:"scenarioId"`
-	ProjectID   string       `json:"projectId"`
-	TargetApiID string       `json:"targetApiId,omitempty"`
-	TargetHost  string       `json:"targetHost,omitempty"`
-	OriginApiID string       `json:"originApiId,omitempty"`
-	OriginHost  string       `json:"originHost,omitempty"`
-	Method      string       `json:"method"`
-	Endpoint    string       `json:"endpoint"`
-	Status      string       `json:"status"`
-	Priority    int          `json:"priority"`
-	Response    MockResponse `json:"response"`
-	ExpiresAt   *time.Time   `json:"expiresAt,omitempty"`
+	ID             string              `json:"id"`
+	ScenarioID     string              `json:"scenarioId"`
+	ProjectID      string              `json:"projectId"`
+	TargetApiID    string              `json:"targetApiId,omitempty"`
+	TargetHost     string              `json:"targetHost,omitempty"`
+	OriginApiID    string              `json:"originApiId,omitempty"`
+	OriginHost     string              `json:"originHost,omitempty"`
+	Method         string              `json:"method"`
+	Endpoint       string              `json:"endpoint"`
+	Status         string              `json:"status"`
+	Priority       int                 `json:"priority"`
+	MatchingGroups []MatchingRuleGroup `json:"matchingGroups,omitempty"`
+	Response       MockResponse        `json:"response"`
+	ExpiresAt      *time.Time          `json:"expiresAt,omitempty"`
 }
 
 type Snapshot struct {
