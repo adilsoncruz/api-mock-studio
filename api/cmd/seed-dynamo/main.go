@@ -314,5 +314,75 @@ func main() {
 	}
 	fmt.Printf("  + Mock criado: %s -> %s /process (200)\n", mck3.Name, mck3.TargetApiId)
 
+	// 6. Cenário 4: Mock Estrito em Sub-API (API 1 chama API 2 Real, e API 2 mocka integração com API 3)
+	sc4 := domain.StudioScenario{
+		ID:          "cenario_sub_api_mock",
+		Name:        "Mock Estrito em Sub-API: API 1 chama API 2 (Real), e API 2 mocka API 3",
+		Description: "O checkout chama estoque de forma 100% real. O estoque por sua vez executa código real e apenas a sua chamada downstream para pagamentos é mockada.",
+		ProjectId:   "proj_demo",
+		Environment: "AWS",
+		Status:      "Ativo",
+		Tags:        []string{"sub-api", "estoque-real", "pagamento-mock", "aws"},
+		Integrations: []domain.ScenarioIntegrationConfig{
+			{
+				ID:           "int_sub_estoque_real",
+				Name:         "Estoque Real (Checkout -> Estoque)",
+				OriginApiId:  "api_checkout",
+				TargetApiId:  "api_estoque",
+				Endpoint:     "/process",
+				Method:       "POST",
+				DirectMockId: "",
+				Mode:         "REAL_CALL",
+			},
+			{
+				ID:           "int_sub_pagamentos_mock",
+				Name:         "Mock em Sub-API (Estoque -> Pagamentos)",
+				OriginApiId:  "api_estoque",
+				TargetApiId:  "api_pagamentos",
+				Endpoint:     "/process",
+				Method:       "POST",
+				DirectMockId: "mck_sub_api_pagamentos",
+				Mode:         "MOCK",
+			},
+		},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateScenario(ctx, sc4); err != nil {
+		log.Fatalf("Erro ao criar cenário %s: %v", sc4.ID, err)
+	}
+	fmt.Printf("  + Cenário criado: %s (%s)\n", sc4.Name, sc4.ID)
+
+	mck4 := domain.StudioMock{
+		ID:          "mck_sub_api_pagamentos",
+		Name:        "Mock Estrito na Sub-API de Pagamentos (via Estoque)",
+		Description: "Mock disparado exclusivamente quando o serviço de Estoque chama Pagamentos",
+		ProjectId:   "proj_demo",
+		ScenarioId:  "cenario_sub_api_mock",
+		OriginApiId: "api_estoque", // ESTRITAMENTE quando a origem for Estoque
+		TargetApiId: "api_pagamentos",
+		Method:      "POST",
+		Endpoint:    "/process",
+		Status:      "Ativo",
+		Response: domain.StudioMockResponse{
+			Status:   200,
+			BodyType: "JSON",
+			Headers: []domain.HeaderKeyValue{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Body: `{"service":"pagamentos.empresa.interno","nature":"MOCKED_SUB_API_CALL","status":"MOCKED_SUCCESS","mockId":"mck_sub_api_pagamentos","mensagem":"Chamada downstream originada pela sub-API (Estoque) interceptada e mockada com sucesso!","origemIdentificada":"estoque.empresa.interno","timestamp":"` + nowStr + `"}`,
+		},
+		Priority:  1,
+		Tags:      []string{"sub-api", "estoque", "pagamentos", "aws"},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateMock(ctx, mck4); err != nil {
+		log.Fatalf("Erro ao criar mock %s: %v", mck4.ID, err)
+	}
+	fmt.Printf("  + Mock criado: %s -> %s /process (origem: %s)\n", mck4.Name, mck4.TargetApiId, mck4.OriginApiId)
+
 	fmt.Println("\n[SUCESSO] Base DynamoDB limpa e populada com os DNS e rotas internas oficiais.")
 }

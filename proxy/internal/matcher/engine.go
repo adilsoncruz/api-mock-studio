@@ -89,10 +89,18 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 		}
 
 		// 7. Origin match (if specified, match against X-Origin-Api header)
-		if m.OriginApiID != "" {
+		if m.OriginHost != "" || m.OriginApiID != "" {
 			reqOrigin := strings.ToLower(strings.TrimSpace(req.Headers.Get("X-Origin-Api")))
-			mOrigin := strings.ToLower(strings.TrimSpace(m.OriginApiID))
-			if reqOrigin != "" && mOrigin != "" && reqOrigin != mOrigin && !strings.Contains(reqOrigin, mOrigin) && !strings.Contains(mOrigin, reqOrigin) {
+			originHost := strings.ToLower(strings.TrimSpace(m.OriginHost))
+			originApiId := strings.ToLower(strings.TrimSpace(m.OriginApiID))
+			matchedOrigin := false
+			if originHost != "" && (reqOrigin == originHost || strings.Contains(reqOrigin, originHost) || strings.Contains(originHost, reqOrigin)) {
+				matchedOrigin = true
+			}
+			if originApiId != "" && (reqOrigin == originApiId || strings.Contains(reqOrigin, originApiId) || strings.Contains(originApiId, reqOrigin)) {
+				matchedOrigin = true
+			}
+			if !matchedOrigin {
 				continue
 			}
 		}

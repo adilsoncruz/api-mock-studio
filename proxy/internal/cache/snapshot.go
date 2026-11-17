@@ -19,6 +19,7 @@ type MockDefinition struct {
 	TargetApiID string       `json:"targetApiId,omitempty"`
 	TargetHost  string       `json:"targetHost,omitempty"`
 	OriginApiID string       `json:"originApiId,omitempty"`
+	OriginHost  string       `json:"originHost,omitempty"`
 	Method      string       `json:"method"`
 	Endpoint    string       `json:"endpoint"`
 	Status      string       `json:"status"`

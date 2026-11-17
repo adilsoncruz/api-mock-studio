@@ -501,6 +501,7 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 		TargetApiID string        `json:"targetApiId,omitempty"`
 		TargetHost  string        `json:"targetHost,omitempty"`
 		OriginApiID string        `json:"originApiId,omitempty"`
+		OriginHost  string        `json:"originHost,omitempty"`
 		Method      string        `json:"method"`
 		Endpoint    string        `json:"endpoint"`
 		Status      string        `json:"status"`
@@ -544,6 +545,17 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		originHost := ""
+		if m.OriginApiId != "" {
+			if h, ok := apiHostMap[m.OriginApiId]; ok {
+				originHost = h
+			} else {
+				originHost = strings.TrimPrefix(m.OriginApiId, "http://")
+				originHost = strings.TrimPrefix(originHost, "https://")
+				originHost = strings.Split(originHost, "/")[0]
+			}
+		}
+
 		result = append(result, proxyMockItem{
 			ID:          m.ID,
 			ScenarioID:  m.ScenarioId,
@@ -551,6 +563,7 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 			TargetApiID: m.TargetApiId,
 			TargetHost:  targetHost,
 			OriginApiID: m.OriginApiId,
+			OriginHost:  originHost,
 			Method:      m.Method,
 			Endpoint:    m.Endpoint,
 			Status:      m.Status,
