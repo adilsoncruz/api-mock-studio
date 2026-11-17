@@ -591,6 +591,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	data.CurrentUser = s.resolveUserFromHeaders(r)
 	writeJSON(w, http.StatusOK, data)
 }
 
@@ -1021,26 +1022,102 @@ func (s *Server) handleSsoDirect(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, session)
 }
 
-func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	if strings.HasPrefix(authHeader, "Bearer ") {
-		token := strings.TrimPrefix(authHeader, "Bearer ")
-		writeJSON(w, http.StatusOK, map[string]any{
-			"authenticated": true,
-			"user": map[string]any{
-				"id":          "usr_sso_session",
-				"email":       "admin@empresa.com",
-				"name":        "Administrador",
-				"role":        "PLATFORM_ADMIN",
-				"provider":    "google",
-				"accessToken": token,
-			},
-		})
-		return
+func (s *Server) resolveUserFromHeaders(r *http.Request) map[string]any {
+	// 1. Extrai cabeçalhos corporativos de identidade (Reverse Proxy, API Gateway, VPN, ALB, OIDC)
+	email := r.Header.Get("X-User-Email")
+	if email == "" {
+		email = r.Header.Get("X-Forwarded-Email")
 	}
+	if email == "" {
+		email = r.Header.Get("X-Remote-User")
+	}
+	if email == "" {
+		email = r.Header.Get("X-Forwarded-User")
+	}
+	if email == "" {
+		email = r.Header.Get("X-Auth-Request-Email")
+	}
+	if email == "" {
+		email = r.Header.Get("x-amzn-oidc-identity")
+	}
+
+	name := r.Header.Get("X-User-Name")
+	if name == "" {
+		name = r.Header.Get("X-Forwarded-Name")
+	}
+	if name == "" {
+		name = r.Header.Get("X-Auth-Request-User")
+	}
+
+	role := r.Header.Get("X-User-Role")
+	if role == "" {
+		role = r.Header.Get("X-Forwarded-Role")
+	}
+
+	groupsHeader := r.Header.Get("X-User-Groups")
+	var groups []string
+	if groupsHeader != "" {
+		for _, g := range strings.Split(groupsHeader, ",") {
+			if tg := strings.TrimSpace(g); tg != "" {
+				groups = append(groups, tg)
+			}
+		}
+	}
+	if len(groups) == 0 {
+		groups = []string{"eng-core", "api-mock-studio-admins", "ag-api-mock-studio-consumers"}
+	}
+
+	// Fallback padrão corporativo para acesso direto/desenvolvimento
+	isCorporateGateway := email != ""
+	if email == "" {
+		email = "adilson.cruz@empresa.com"
+	}
+	if name == "" {
+		name = "Adilson Cruz"
+	}
+	if role == "" {
+		role = "Owner"
+	}
+
+	provider := "corporate-sso"
+	providerName := "Corporate SSO / Gateway IAM"
+	if !isCorporateGateway {
+		providerName = "Autenticação Transparente (Ambiente Corporativo)"
+	}
+
+	userPrefix := strings.ReplaceAll(strings.Split(email, "@")[0], ".", "_")
+
+	return map[string]any{
+		"id":           "usr_" + userPrefix,
+		"email":        email,
+		"name":         name,
+		"role":         role,
+		"studioRole":   role,
+		"provider":     provider,
+		"providerName": providerName,
+		"protocol":     "OIDC",
+		"groups":       groups,
+		"tenantId":     "corp-internal",
+		"sessionId":    "sess_auto_" + randomID("s"),
+		"accessToken":  "tk_corp_sso_" + randomID("tok"),
+		"issuedAt":     time.Now().UTC().Format(time.RFC3339),
+		"expiresAt":    time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339),
+		"idTokenClaims": map[string]any{
+			"sub":           email,
+			"email":         email,
+			"name":          name,
+			"access_groups": groups,
+			"auth_method":   "HEADER_INHERITED",
+			"environment":   "internal",
+		},
+	}
+}
+
+func (s *Server) handleAuthSession(w http.ResponseWriter, r *http.Request) {
+	user := s.resolveUserFromHeaders(r)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"authenticated": false,
-		"user":          nil,
+		"authenticated": true,
+		"user":          user,
 	})
 }
 

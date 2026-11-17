@@ -154,9 +154,38 @@ export function App() {
     string | undefined
   >(undefined);
 
-  // Auth & RBAC state — Always start on the Login screen first
-  const [currentUser, setCurrentUser] = useState<SsoUser | null>(null);
-  const [currentUserRole, setCurrentUserRole] = useState<StudioUserRole>('Owner');
+  // Auth & RBAC state — Transparent Header/SSO Auth with persistent session
+  const [currentUser, setCurrentUser] = useState<SsoUser | null>(() => {
+    try {
+      const saved = localStorage.getItem(SSO_STORAGE_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore parse error
+    }
+    return null;
+  });
+  const [currentUserRole, setCurrentUserRole] = useState<StudioUserRole>(() => {
+    try {
+      const saved = localStorage.getItem(SSO_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.studioRole || parsed.role) {
+          return (parsed.studioRole || parsed.role) as StudioUserRole;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return 'Owner';
+  });
+  const [isAuthResolving, setIsAuthResolving] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem(SSO_STORAGE_KEY);
+    } catch {
+      return true;
+    }
+  });
+  const [userExplicitLoggedOut, setUserExplicitLoggedOut] = useState<boolean>(false);
   const [ssoProviders, setSsoProviders] = useState<SsoProviderConfig[]>([]);
   const [ssoCallbackUrl, setSsoCallbackUrl] = useState<string>(
     `${window.location.origin}/auth/callback`
@@ -182,9 +211,10 @@ export function App() {
 
   const fetchBootstrapData = async () => {
     try {
-      const [bootRes, provRes] = await Promise.all([
+      const [bootRes, provRes, sessionRes] = await Promise.all([
         fetch('/api/studio/bootstrap'),
         fetch('/api/auth/providers'),
+        fetch('/api/auth/session'),
       ]);
       if (bootRes.ok) {
         const data = await bootRes.json();
@@ -196,6 +226,32 @@ export function App() {
         setUsers(data.users || []);
         setInvitations(data.invitations || []);
         if (data.settings) setSettings(data.settings);
+
+        if (data.currentUser && !userExplicitLoggedOut) {
+          setCurrentUser((prev) => {
+            if (prev) return prev;
+            try {
+              localStorage.setItem(SSO_STORAGE_KEY, JSON.stringify(data.currentUser));
+            } catch {
+              // ignore
+            }
+            return data.currentUser;
+          });
+        }
+      }
+      if (sessionRes.ok && !userExplicitLoggedOut) {
+        const sessionData = await sessionRes.json();
+        if (sessionData.authenticated && sessionData.user) {
+          setCurrentUser((prev) => {
+            if (prev) return prev;
+            try {
+              localStorage.setItem(SSO_STORAGE_KEY, JSON.stringify(sessionData.user));
+            } catch {
+              // ignore
+            }
+            return sessionData.user;
+          });
+        }
       }
       if (provRes.ok) {
         const provData = await provRes.json();
@@ -204,6 +260,8 @@ export function App() {
       }
     } catch {
       // ignore initial warm-up error
+    } finally {
+      setIsAuthResolving(false);
     }
   };
 
@@ -227,8 +285,29 @@ export function App() {
 
   const handleLoginSuccess = (user: SsoUser) => {
     setCurrentUser(user);
-    localStorage.setItem(SSO_STORAGE_KEY, JSON.stringify(user));
+    setUserExplicitLoggedOut(false);
+    try {
+      localStorage.setItem(SSO_STORAGE_KEY, JSON.stringify(user));
+    } catch {
+      // ignore
+    }
     setShowSsoModal(false);
+  };
+
+  const handleRoleChange = (newRole: StudioUserRole) => {
+    setCurrentUserRole(newRole);
+    if (currentUser) {
+      const updated: SsoUser = {
+        ...currentUser,
+        studioRole: newRole,
+      };
+      setCurrentUser(updated);
+      try {
+        localStorage.setItem(SSO_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+    }
   };
 
   const handleLogout = async () => {
@@ -238,7 +317,12 @@ export function App() {
       // ignore network error
     }
     setCurrentUser(null);
-    localStorage.removeItem(SSO_STORAGE_KEY);
+    setUserExplicitLoggedOut(true);
+    try {
+      localStorage.removeItem(SSO_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
   };
 
   const handleUpdateSsoProvider = async (
@@ -445,7 +529,17 @@ export function App() {
     }
   };
 
-  // If logged out, show the Brand Board Login & Password Recovery Screen
+  // If checking transparent session on first load, render minimal dark loader
+  if (!currentUser && isAuthResolving) {
+    return (
+      <div className="min-h-screen bg-[#07090E] flex flex-col items-center justify-center text-slate-400">
+        <div className="w-8 h-8 border-2 border-[#FF7A00] border-t-transparent rounded-full animate-spin mb-3" />
+        <span className="text-xs font-mono text-slate-300">Resolvendo autenticação corporativa...</span>
+      </div>
+    );
+  }
+
+  // If explicitly logged out or no user found, show the Brand Board Login & Password Recovery Screen
   if (!currentUser) {
     return (
       <StudioLoginPage
@@ -467,7 +561,7 @@ export function App() {
       }}
       currentUser={currentUser}
       currentUserRole={currentUserRole}
-      onChangeUserRole={setCurrentUserRole}
+      onChangeUserRole={handleRoleChange}
       projects={projects}
       selectedProjectId={selectedProjectId}
       onSelectProjectId={setSelectedProjectId}

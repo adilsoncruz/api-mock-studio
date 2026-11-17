@@ -294,4 +294,5 @@ type StudioBootstrapData struct {
 	Users          []WorkspaceMember        `json:"users"`
 	Invitations    []WorkspaceInvitation    `json:"invitations"`
 	Settings       WorkspaceSettingsConfig  `json:"settings"`
+	CurrentUser    any                      `json:"currentUser,omitempty"`
 }

@@ -119,6 +119,24 @@ export const StudioLoginPage: React.FC<StudioLoginPageProps> = ({
     return () => window.removeEventListener('message', handleMessage);
   }, [onLoginSuccess]);
 
+  const handleAutoCorporateLogin = async () => {
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/session');
+      const data = await res.json();
+      if (data.authenticated && data.user) {
+        onLoginSuccess(data.user as SsoUser);
+      } else {
+        await handleSocialSso('google');
+      }
+    } catch {
+      setErrorMsg('Falha de comunicação com o servidor de autenticação.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handlePasswordSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -307,7 +325,19 @@ export const StudioLoginPage: React.FC<StudioLoginPageProps> = ({
                   Entre no API Mock Studio para gerenciar seus projetos, cenários e mocks.
                 </p>
 
-                <form onSubmit={handlePasswordSignIn} className="mt-6 space-y-5">
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    onClick={handleAutoCorporateLogin}
+                    disabled={loading}
+                    className="w-full py-2.5 px-4 rounded-[8px] bg-[#1E293B] hover:bg-[#27354A] border border-[#3B82F6]/40 text-[#60A5FA] font-semibold text-[14px] inline-flex items-center justify-center gap-2 transition-all cursor-pointer shadow-[0_2px_10px_rgba(59,130,246,0.15)]"
+                  >
+                    <KeyRound className="w-4 h-4 text-[#60A5FA]" />
+                    <span>Acesso Corporativo Transparente (IAM / SSO)</span>
+                  </button>
+                </div>
+
+                <form onSubmit={handlePasswordSignIn} className="mt-5 space-y-4">
                   <div>
                     <label className="block text-[13px] font-medium text-[#E8EDF2] mb-2">
                       E-mail
