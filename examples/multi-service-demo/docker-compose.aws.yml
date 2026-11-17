@@ -26,6 +26,8 @@ services:
       context: ../..
       dockerfile: examples/multi-service-demo/Dockerfile
     container_name: servico-pagamentos
+    ports:
+      - "4003:80"
     environment:
       SERVICE_NAME: "pagamentos"
       STUDIO_URL: "http://mock-studio.empresa.interno"
@@ -43,6 +45,8 @@ services:
       context: ../..
       dockerfile: examples/multi-service-demo/Dockerfile
     container_name: servico-estoque
+    ports:
+      - "4002:80"
     environment:
       SERVICE_NAME: "estoque"
       STUDIO_URL: "http://mock-studio.empresa.interno"
