@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   Edit3,
+  MoreVertical,
   Plus,
   Search,
   SlidersHorizontal,
@@ -52,6 +53,13 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
   const [methodFilter, setMethodFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [ttlFilter, setTtlFilter] = useState<'ALL' | 'PERMANENT' | 'TTL'>('ALL');
+  const [openMenuMockId, setOpenMenuMockId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = () => setOpenMenuMockId(null);
+    window.addEventListener('click', handleOutsideClick);
+    return () => window.removeEventListener('click', handleOutsideClick);
+  }, []);
 
   const filteredMocks = useMemo(() => {
     return mocks.filter((m) => {
@@ -93,7 +101,7 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
   ]);
 
   const formatTtl = (seconds: number) => {
-    if (!seconds || seconds <= 0) return 'Sem expiração';
+    if (!seconds || seconds <= 0) return 'N/A';
     if (seconds >= 86400) return `${Math.round(seconds / 86400)}d`;
     if (seconds >= 3600) return `${Math.round(seconds / 3600)}h`;
     return `${seconds}s`;
@@ -230,7 +238,6 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
             <thead>
               <tr className="border-b border-[#2A3440] bg-[#0B0E13]/60 text-[11px] font-semibold uppercase tracking-wider text-[#94A0AE]">
                 <th className="py-3 px-4">Nome &amp; Mock ID</th>
-                <th className="py-3 px-4">Cenário</th>
                 <th className="py-3 px-4">API Origem → Destino</th>
                 <th className="py-3 px-4">Método</th>
                 <th className="py-3 px-4">Endpoint</th>
@@ -242,7 +249,6 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
             </thead>
             <tbody className="divide-y divide-[#2A3440] text-xs">
               {filteredMocks.map((mock) => {
-                const scenario = scenarios.find((s) => s.id === mock.scenarioId);
                 const originApi = apis.find((a) => a.id === mock.originApiId);
                 const targetApi = apis.find((a) => a.id === mock.targetApiId);
 
@@ -261,15 +267,6 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <CopyableIdChip value={mock.id} />
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      <div className="text-[#E8EDF2] font-medium truncate max-w-[180px]">
-                        {scenario?.name || mock.scenarioId}
-                      </div>
-                      <div className="font-mono text-[11px] text-[#94A0AE]">
-                        {mock.scenarioId}
                       </div>
                     </td>
 
@@ -309,43 +306,74 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
                     </td>
 
                     <td
-                      className="py-3.5 px-4 text-right"
+                      className="py-3.5 px-4 text-right relative"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onTestMockInInspector(mock)}
-                          title="Testar no Match Inspector"
-                          className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#FF7A00] hover:bg-[#1C2530] cursor-pointer"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenMenuMockId(
+                            openMenuMockId === mock.id ? null : mock.id
+                          )
+                        }
+                        title="Mais opções"
+                        className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#E8EDF2] hover:bg-[#1C2530] transition-colors cursor-pointer"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+
+                      {openMenuMockId === mock.id && (
+                        <div
+                          className="absolute right-4 top-10 w-48 rounded-[8px] bg-[#161D29] border border-[#2A3546] shadow-2xl z-30 py-1.5 text-left text-xs"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <SlidersHorizontal className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEditMock(mock)}
-                          title="Editar Mock"
-                          className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#E8EDF2] hover:bg-[#1C2530] cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDuplicateMock(mock.id)}
-                          title="Duplicar Mock"
-                          className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#E8EDF2] hover:bg-[#1C2530] cursor-pointer"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteMock(mock.id)}
-                          title="Excluir Mock"
-                          className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#EF4444] hover:bg-[#1C2530] cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuMockId(null);
+                              onEditMock(mock);
+                            }}
+                            className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                          >
+                            <Edit3 className="w-3.5 h-3.5 text-[#38BDF8]" />
+                            <span>Editar Mock</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuMockId(null);
+                              onTestMockInInspector(mock);
+                            }}
+                            className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                          >
+                            <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF7A00]" />
+                            <span>Match Inspector</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuMockId(null);
+                              onDuplicateMock(mock.id);
+                            }}
+                            className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                          >
+                            <Copy className="w-3.5 h-3.5 text-[#94A0AE]" />
+                            <span>Duplicar Mock</span>
+                          </button>
+                          <div className="border-t border-[#2A3546] my-1" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuMockId(null);
+                              onDeleteMock(mock.id);
+                            }}
+                            className="w-full px-3 py-2 hover:bg-[#202938] text-[#EF4444] flex items-center gap-2 cursor-pointer font-medium"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />
+                            <span>Excluir Mock</span>
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
