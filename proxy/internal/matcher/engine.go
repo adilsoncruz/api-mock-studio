@@ -79,6 +79,24 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 			continue
 		}
 
+		// 6. TargetHost match (if specified, match against req.Host or URL)
+		if m.TargetHost != "" && req.Host != "" {
+			reqHostClean := strings.ToLower(strings.Split(req.Host, ":")[0])
+			targetHostClean := strings.ToLower(strings.Split(m.TargetHost, ":")[0])
+			if reqHostClean != targetHostClean && !strings.Contains(reqHostClean, targetHostClean) {
+				continue
+			}
+		}
+
+		// 7. Origin match (if specified, match against X-Origin-Api header)
+		if m.OriginApiID != "" {
+			reqOrigin := strings.ToLower(strings.TrimSpace(req.Headers.Get("X-Origin-Api")))
+			mOrigin := strings.ToLower(strings.TrimSpace(m.OriginApiID))
+			if reqOrigin != "" && mOrigin != "" && reqOrigin != mOrigin && !strings.Contains(reqOrigin, mOrigin) && !strings.Contains(mOrigin, reqOrigin) {
+				continue
+			}
+		}
+
 		// Match found! Build MockResponse
 		headers := make(http.Header)
 		headers.Set("Content-Type", "application/json")

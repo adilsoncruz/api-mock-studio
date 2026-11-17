@@ -495,14 +495,28 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type proxyMockItem struct {
-		ID         string        `json:"id"`
-		ScenarioID string        `json:"scenarioId"`
-		ProjectID  string        `json:"projectId"`
-		Method     string        `json:"method"`
-		Endpoint   string        `json:"endpoint"`
-		Status     string        `json:"status"`
-		Priority   int           `json:"priority"`
-		Response   proxyResponse `json:"response"`
+		ID          string        `json:"id"`
+		ScenarioID  string        `json:"scenarioId"`
+		ProjectID   string        `json:"projectId"`
+		TargetApiID string        `json:"targetApiId,omitempty"`
+		TargetHost  string        `json:"targetHost,omitempty"`
+		OriginApiID string        `json:"originApiId,omitempty"`
+		Method      string        `json:"method"`
+		Endpoint    string        `json:"endpoint"`
+		Status      string        `json:"status"`
+		Priority    int           `json:"priority"`
+		Response    proxyResponse `json:"response"`
+	}
+
+	apis, _ := s.store.ListApis(r.Context())
+	apiHostMap := make(map[string]string)
+	for _, a := range apis {
+		host := a.BaseUrl
+		host = strings.TrimPrefix(host, "http://")
+		host = strings.TrimPrefix(host, "https://")
+		host = strings.Split(host, "/")[0]
+		apiHostMap[a.ID] = host
+		apiHostMap[host] = host
 	}
 
 	result := make([]proxyMockItem, 0, len(mocks))
@@ -519,14 +533,28 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 			delayMs = m.Response.Delay.FixedMs
 		}
 
+		targetHost := ""
+		if m.TargetApiId != "" {
+			if h, ok := apiHostMap[m.TargetApiId]; ok {
+				targetHost = h
+			} else {
+				targetHost = strings.TrimPrefix(m.TargetApiId, "http://")
+				targetHost = strings.TrimPrefix(targetHost, "https://")
+				targetHost = strings.Split(targetHost, "/")[0]
+			}
+		}
+
 		result = append(result, proxyMockItem{
-			ID:         m.ID,
-			ScenarioID: m.ScenarioId,
-			ProjectID:  m.ProjectId,
-			Method:     m.Method,
-			Endpoint:   m.Endpoint,
-			Status:     m.Status,
-			Priority:   m.Priority,
+			ID:          m.ID,
+			ScenarioID:  m.ScenarioId,
+			ProjectID:   m.ProjectId,
+			TargetApiID: m.TargetApiId,
+			TargetHost:  targetHost,
+			OriginApiID: m.OriginApiId,
+			Method:      m.Method,
+			Endpoint:    m.Endpoint,
+			Status:      m.Status,
+			Priority:    m.Priority,
 			Response: proxyResponse{
 				Status:  m.Response.Status,
 				Headers: headersMap,

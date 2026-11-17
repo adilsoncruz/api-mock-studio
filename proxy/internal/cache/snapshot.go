@@ -13,15 +13,18 @@ type MockResponse struct {
 }
 
 type MockDefinition struct {
-	ID         string       `json:"id"`
-	ScenarioID string       `json:"scenarioId"`
-	ProjectID  string       `json:"projectId"`
-	Method     string       `json:"method"`
-	Endpoint   string       `json:"endpoint"`
-	Status     string       `json:"status"`
-	Priority   int          `json:"priority"`
-	Response   MockResponse `json:"response"`
-	ExpiresAt  *time.Time   `json:"expiresAt,omitempty"`
+	ID          string       `json:"id"`
+	ScenarioID  string       `json:"scenarioId"`
+	ProjectID   string       `json:"projectId"`
+	TargetApiID string       `json:"targetApiId,omitempty"`
+	TargetHost  string       `json:"targetHost,omitempty"`
+	OriginApiID string       `json:"originApiId,omitempty"`
+	Method      string       `json:"method"`
+	Endpoint    string       `json:"endpoint"`
+	Status      string       `json:"status"`
+	Priority    int          `json:"priority"`
+	Response    MockResponse `json:"response"`
+	ExpiresAt   *time.Time   `json:"expiresAt,omitempty"`
 }
 
 type Snapshot struct {

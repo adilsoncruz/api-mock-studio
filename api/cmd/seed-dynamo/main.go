@@ -246,5 +246,73 @@ func main() {
 	}
 	fmt.Printf("  + Mock criado: %s -> %s /process (409)\n", mck2.Name, mck2.TargetApiId)
 
+	// 5. Cenário 3: Complexo Multi-Hop (API 1 chama API 2 Real e API 3 Mock, e API 2 chama API 3 Mock)
+	sc3 := domain.StudioScenario{
+		ID:          "cenario_complexo_multihop",
+		Name:        "Multi-Hop Complexo: Checkout -> Estoque (Real) & Pagamentos (Mock)",
+		Description: "O checkout chama estoque real e mocka pagamentos. O estoque por sua vez executa código real e sua chamada a pagamentos também é mockada.",
+		ProjectId:   "proj_demo",
+		Environment: "AWS",
+		Status:      "Ativo",
+		Tags:        []string{"multihop", "complexo", "aws", "estoque-real", "pagamento-mock"},
+		Integrations: []domain.ScenarioIntegrationConfig{
+			{
+				ID:           "int_multihop_pagamentos",
+				Name:         "Pagamentos Interceptado pelo Mock",
+				TargetApiId:  "api_pagamentos",
+				Endpoint:     "/process",
+				Method:       "POST",
+				DirectMockId: "mck_pagamentos_multihop",
+				Mode:         "MOCK",
+			},
+			{
+				ID:           "int_multihop_estoque",
+				Name:         "Estoque em Modo Real (Pass-Through)",
+				TargetApiId:  "api_estoque",
+				Endpoint:     "/process",
+				Method:       "POST",
+				DirectMockId: "",
+				Mode:         "REAL_CALL",
+			},
+		},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateScenario(ctx, sc3); err != nil {
+		log.Fatalf("Erro ao criar cenário %s: %v", sc3.ID, err)
+	}
+	fmt.Printf("  + Cenário criado: %s (%s)\n", sc3.Name, sc3.ID)
+
+	mck3 := domain.StudioMock{
+		ID:          "mck_pagamentos_multihop",
+		Name:        "Mock de Aprovação Instantânea em Pagamentos",
+		Description: "Intercepta qualquer chamada para a API de Pagamentos no cenário complexo e devolve autorização mockada",
+		ProjectId:   "proj_demo",
+		ScenarioId:  "cenario_complexo_multihop",
+		OriginApiId: "", // Qualquer origem (Checkout e Estoque recebem este mock)
+		TargetApiId: "api_pagamentos",
+		Method:      "POST",
+		Endpoint:    "/process",
+		Status:      "Ativo",
+		Response: domain.StudioMockResponse{
+			Status:   200,
+			BodyType: "JSON",
+			Headers: []domain.HeaderKeyValue{
+				{Key: "Content-Type", Value: "application/json"},
+			},
+			Body: `{"service":"pagamentos.empresa.interno","status":"MOCKED_SUCCESS","nature":"MOCKED_SERVICE_RESPONSE","autorizacao":"AUTH-MOCK-MULTI-HOP-8849","mensagem":"Pagamento interceptado e mockado com sucesso pelo Mock Proxy","timestamp":"` + nowStr + `"}`,
+		},
+		Priority:  1,
+		Tags:      []string{"multihop", "200", "aws"},
+		CreatedAt: nowStr,
+		UpdatedAt: nowStr,
+		CreatedBy: "Adilson Cruz",
+	}
+	if _, err := store.CreateMock(ctx, mck3); err != nil {
+		log.Fatalf("Erro ao criar mock %s: %v", mck3.ID, err)
+	}
+	fmt.Printf("  + Mock criado: %s -> %s /process (200)\n", mck3.Name, mck3.TargetApiId)
+
 	fmt.Println("\n[SUCESSO] Base DynamoDB limpa e populada com os DNS e rotas internas oficiais.")
 }
