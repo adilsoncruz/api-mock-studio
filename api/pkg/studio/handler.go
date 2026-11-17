@@ -15,6 +15,9 @@ import (
 	"sync"
 	"time"
 
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+
 	"github.com/org/scenario-mock-platform/api/internal/domain"
 	"github.com/org/scenario-mock-platform/api/internal/engine"
 	"github.com/org/scenario-mock-platform/api/internal/resolver"
@@ -100,8 +103,17 @@ func initStore(cfg Config) storage.Store {
 		if tbl == "" {
 			tbl = "scenario_mock_platform"
 		}
-		log.Printf("[INFO] Studio Storage Engine: DynamoDBStore (table: %s)", tbl)
-		return storage.NewDynamoDBStore(nil, tbl)
+		awsCfg, err := awsconfig.LoadDefaultConfig(context.Background())
+		if err != nil {
+			log.Printf("[WARN] Studio: Failed to load AWS config for DynamoDB: %v. Falling back to memory.", err)
+			return storage.NewDynamoDBStore(nil, tbl)
+		}
+		if endpoint := os.Getenv("DYNAMODB_ENDPOINT"); endpoint != "" {
+			awsCfg.BaseEndpoint = &endpoint
+		}
+		ddbClient := dynamodb.NewFromConfig(awsCfg)
+		log.Printf("[INFO] Studio Storage Engine: DynamoDBStore (table: %s, region: %s)", tbl, awsCfg.Region)
+		return storage.NewDynamoDBStore(ddbClient, tbl)
 
 	case "http", "rest", "gateway":
 		timeout := time.Duration(cfg.HTTPTimeoutMs) * time.Millisecond

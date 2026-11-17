@@ -53,6 +53,9 @@ func (s *DynamoDBStore) putItem(ctx context.Context, pk, sk string, obj any) err
 			"Data": &types.AttributeValueMemberS{Value: string(bytes)},
 		},
 	})
+	if err != nil {
+		log.Printf("[ERROR] DynamoDB PutItem (%s, %s): %v", pk, sk, err)
+	}
 	return err
 }
 
