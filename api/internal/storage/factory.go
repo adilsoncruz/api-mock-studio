@@ -6,6 +6,9 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 )
 
 // NewStoreFromEnv initializes the appropriate storage engine based on environment variables:
@@ -26,8 +29,17 @@ func NewStoreFromEnv(ctx context.Context) Store {
 		if tableName == "" {
 			tableName = "scenario_mock_platform"
 		}
-		log.Printf("[INFO] Storage Engine: DynamoDBStore (table: %s)", tableName)
-		return NewDynamoDBStore(nil, tableName)
+		awsCfg, err := awsconfig.LoadDefaultConfig(ctx)
+		if err != nil {
+			log.Printf("[WARN] Failed to load AWS config for DynamoDB: %v. Falling back to memory.", err)
+			return NewDynamoDBStore(nil, tableName)
+		}
+		if endpoint := os.Getenv("DYNAMODB_ENDPOINT"); endpoint != "" {
+			awsCfg.BaseEndpoint = &endpoint
+		}
+		ddbClient := dynamodb.NewFromConfig(awsCfg)
+		log.Printf("[INFO] Storage Engine: DynamoDBStore (table: %s, region: %s)", tableName, awsCfg.Region)
+		return NewDynamoDBStore(ddbClient, tableName)
 
 	case "http", "rest", "gateway":
 		httpURL := os.Getenv("STORAGE_HTTP_URL")

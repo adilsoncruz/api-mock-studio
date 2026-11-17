@@ -1,0 +1,9 @@
+mock:
+  enabled: true
+  studioUrl: "http://mock-studio.empresa.interno:3001"
+  projectId: "proj_demo"
+  ingress:
+    publicPort: 8080
+    appPort: 8081
+  egress:
+    port: 8085

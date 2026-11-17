@@ -1,0 +1,86 @@
+name: simulation-enterprise
+
+networks:
+  mock-network:
+    driver: bridge
+
+services:
+  mongo:
+    image: mongo:7.0
+    restart: always
+    networks:
+      mock-network:
+        aliases:
+          - mongo.empresa.interno
+
+  mock-studio:
+    build:
+      context: .
+      dockerfile: Dockerfile.studio
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - MONGODB_URI=mongodb://mongo.empresa.interno:27017/scenario_mock_platform
+    depends_on:
+      - mongo
+    networks:
+      mock-network:
+        aliases:
+          - mock-studio.empresa.interno
+
+  servico-pagamentos:
+    build:
+      context: .
+      dockerfile: examples/multi-service-demo/Dockerfile
+    environment:
+      - SERVICE_NAME=pagamentos
+      - PORT=8081
+      - STUDIO_URL=http://mock-studio.empresa.interno:3001
+      - STUDIO_PROJECT_ID=proj_demo
+    depends_on:
+      - mock-studio
+    networks:
+      mock-network:
+        aliases:
+          - pagamentos.empresa.interno
+
+  servico-estoque:
+    build:
+      context: .
+      dockerfile: examples/multi-service-demo/Dockerfile
+    environment:
+      - SERVICE_NAME=estoque
+      - PORT=8081
+      - API3_URL=http://pagamentos.empresa.interno:8080
+      - STUDIO_URL=http://mock-studio.empresa.interno:3001
+      - STUDIO_PROJECT_ID=proj_demo
+    depends_on:
+      - mock-studio
+      - servico-pagamentos
+    networks:
+      mock-network:
+        aliases:
+          - estoque.empresa.interno
+
+  servico-checkout:
+    build:
+      context: .
+      dockerfile: examples/multi-service-demo/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - SERVICE_NAME=checkout
+      - PORT=8081
+      - API2_URL=http://estoque.empresa.interno:8080
+      - API3_URL=http://pagamentos.empresa.interno:8080
+      - STUDIO_URL=http://mock-studio.empresa.interno:3001
+      - STUDIO_PROJECT_ID=proj_demo
+    depends_on:
+      - mock-studio
+      - servico-estoque
+      - servico-pagamentos
+    networks:
+      mock-network:
+        aliases:
+          - checkout.empresa.interno

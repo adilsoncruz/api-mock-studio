@@ -1,0 +1,16 @@
+FROM node:20-alpine
+
+WORKDIR /app
+
+COPY package*.json ./
+COPY tool/package*.json ./tool/
+RUN npm install
+
+COPY . .
+
+ENV PORT=3001
+ENV MONGODB_URI=mongodb://mongo.empresa.interno:27017/scenario_mock_platform
+
+EXPOSE 3001
+
+CMD ["npm", "run", "dev"]

@@ -693,16 +693,16 @@ export function registerStudioRoutes(app: express.Express): void {
         return {
           id: m.id,
           scenarioId: m.scenarioId,
-          projectId: m.projectId,
-          method: m.method,
-          endpoint: m.endpoint,
-          status: m.status,
+          projectId: m.projectId || 'proj_demo',
+          method: m.method || m.request?.method || 'GET',
+          endpoint: m.endpoint || m.request?.path?.value || '/',
+          status: m.status || 'ACTIVE',
           priority: m.priority || 0,
           response: {
             status: m.response?.status || 200,
             headers: headersMap,
             body: typeof m.response?.body === 'string' ? m.response.body : JSON.stringify(m.response?.body || {}),
-            delayMs: m.response?.delay?.type === 'FIXED' ? (m.response.delay.fixedMs || 0) : 0,
+            delayMs: m.response?.delay?.type === 'FIXED' ? ((m.response.delay as any).value || (m.response.delay as any).fixedMs || 0) : 0,
           },
         };
       });

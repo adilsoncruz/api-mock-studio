@@ -68,14 +68,14 @@ func main() {
 	})
 
 	switch strings.ToLower(serviceName) {
-	case "api1":
+	case "api1", "checkout":
 		registerAPI1(mux, httpClient, api2URL, api3URL)
-	case "api2":
+	case "api2", "estoque":
 		registerAPI2(mux, httpClient, api3URL)
-	case "api3":
+	case "api3", "pagamentos":
 		registerAPI3(mux)
 	default:
-		log.Fatalf("Unknown service name: %q (must be api1, api2, or api3)", serviceName)
+		log.Fatalf("Unknown service name: %q (must be checkout, estoque, or pagamentos)", serviceName)
 	}
 
 	addr := ":" + port
