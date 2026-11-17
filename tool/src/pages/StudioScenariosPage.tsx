@@ -25,6 +25,7 @@ import {
   Layers,
   Link2,
   MoreHorizontal,
+  MoreVertical,
   Network,
   Play,
   Plus,
@@ -136,6 +137,17 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
   const [integrationsViewMode, setIntegrationsViewMode] = useState<'diagram' | 'cards'>('diagram');
   const [scenarioMenuOpen, setScenarioMenuOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [openMenuScenarioId, setOpenMenuScenarioId] = useState<string | null>(null);
+  const [openMenuMockId, setOpenMenuMockId] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    const handleOutsideClick = () => {
+      setOpenMenuScenarioId(null);
+      setOpenMenuMockId(null);
+    };
+    window.addEventListener('click', handleOutsideClick);
+    return () => window.removeEventListener('click', handleOutsideClick);
+  }, []);
 
   // Overview & Mocks tab state
   const [mockSearch, setMockSearch] = useState('');
@@ -700,41 +712,75 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                         <td className="py-3 px-4 text-center font-bold text-white font-mono">
                           {(sc.integrations || []).length}
                         </td>
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onSelectScenarioId(sc.id)}
-                              title="Abrir Detalhes do Cenário"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#1C2636] border border-[#242F40] text-[#C9D1D9] hover:text-white cursor-pointer"
+                        <td
+                          className="py-3 px-4 text-right relative"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenMenuScenarioId(
+                                openMenuScenarioId === sc.id ? null : sc.id
+                              )
+                            }
+                            title="Mais opções"
+                            className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#E8EDF2] hover:bg-[#1C2530] transition-colors cursor-pointer"
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {openMenuScenarioId === sc.id && (
+                            <div
+                              className="absolute right-4 top-10 w-48 rounded-[8px] bg-[#161D29] border border-[#2A3546] shadow-2xl z-30 py-1.5 text-left text-xs"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditScenarioModal(sc)}
-                              title="Editar Cenário"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#1C2636] border border-[#242F40] text-[#C9D1D9] hover:text-white cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDuplicateScenario(sc.id)}
-                              title="Duplicar Cenário"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#1C2636] border border-[#242F40] text-[#C9D1D9] hover:text-white cursor-pointer"
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteScenario(sc.id)}
-                              title="Excluir Cenário"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#2A1418] border border-[#242F40] hover:border-[#EF4444]/40 text-[#94A0AE] hover:text-[#EF4444] cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuScenarioId(null);
+                                  onSelectScenarioId(sc.id);
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <ArrowRight className="w-3.5 h-3.5 text-[#38BDF8]" />
+                                <span>Ver Detalhes</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuScenarioId(null);
+                                  openEditScenarioModal(sc);
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-[#FF7A00]" />
+                                <span>Editar Cenário</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuScenarioId(null);
+                                  onDuplicateScenario(sc.id);
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <Copy className="w-3.5 h-3.5 text-[#94A0AE]" />
+                                <span>Duplicar Cenário</span>
+                              </button>
+                              <div className="border-t border-[#2A3546] my-1" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuScenarioId(null);
+                                  onDeleteScenario(sc.id);
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#EF4444] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />
+                                <span>Excluir Cenário</span>
+                              </button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1128,46 +1174,78 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                         <td className="py-2.5 px-3">
                           <EntityStatusBadge status={mock.status} />
                         </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onOpenMatchInspectorWithContext(
-                                  currentScenario.id,
-                                  mock.targetApiId
-                                )
-                              }
-                              title="Testar Match no Inspector"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#1C2636] border border-[#242F40] text-[#FF9F3D] cursor-pointer"
+                        <td
+                          className="py-2.5 px-3 text-right relative"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenMenuMockId(
+                                openMenuMockId === mock.id ? null : mock.id
+                              )
+                            }
+                            title="Mais opções"
+                            className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#E8EDF2] hover:bg-[#1C2530] transition-colors cursor-pointer"
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+
+                          {openMenuMockId === mock.id && (
+                            <div
+                              className="absolute right-3 top-9 w-48 rounded-[8px] bg-[#161D29] border border-[#2A3546] shadow-2xl z-30 py-1.5 text-left text-xs"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onEditMock(mock)}
-                              title="Editar Mock"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#1C2636] border border-[#242F40] text-[#C9D1D9] hover:text-white cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDuplicateMock(mock.id)}
-                              title="Duplicar Mock"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#1C2636] border border-[#242F40] text-[#C9D1D9] hover:text-white cursor-pointer"
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteMock(mock.id)}
-                              title="Excluir Mock"
-                              className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#2A1418] border border-[#242F40] hover:border-[#EF4444]/40 text-[#94A0AE] hover:text-[#EF4444] cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuMockId(null);
+                                  onOpenMatchInspectorWithContext(
+                                    currentScenario.id,
+                                    mock.targetApiId
+                                  );
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <Play className="w-3.5 h-3.5 text-[#FF7A00]" />
+                                <span>Testar no Inspector</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuMockId(null);
+                                  onEditMock(mock);
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <Edit3 className="w-3.5 h-3.5 text-[#38BDF8]" />
+                                <span>Editar Mock</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuMockId(null);
+                                  onDuplicateMock(mock.id);
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <Copy className="w-3.5 h-3.5 text-[#94A0AE]" />
+                                <span>Duplicar Mock</span>
+                              </button>
+                              <div className="border-t border-[#2A3546] my-1" />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuMockId(null);
+                                  onDeleteMock(mock.id);
+                                }}
+                                className="w-full px-3 py-2 hover:bg-[#202938] text-[#EF4444] flex items-center gap-2 cursor-pointer font-medium"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />
+                                <span>Excluir Mock</span>
+                              </button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1266,23 +1344,62 @@ export const StudioScenariosPage: React.FC<StudioScenariosPageProps> = ({
                       <td className="py-2.5 px-3">
                         <EntityStatusBadge status={m.status} />
                       </td>
-                      <td className="py-2.5 px-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onEditMock(m)}
-                            className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#1C2636] border border-[#242F40] text-[#C9D1D9] hover:text-white cursor-pointer"
+                      <td
+                        className="py-2.5 px-3 text-right relative"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenMenuMockId(openMenuMockId === m.id ? null : m.id)
+                          }
+                          title="Mais opções"
+                          className="p-1.5 rounded-[4px] text-[#94A0AE] hover:text-[#E8EDF2] hover:bg-[#1C2530] transition-colors cursor-pointer"
+                        >
+                          <MoreVertical className="w-4 h-4" />
+                        </button>
+
+                        {openMenuMockId === m.id && (
+                          <div
+                            className="absolute right-3 top-9 w-48 rounded-[8px] bg-[#161D29] border border-[#2A3546] shadow-2xl z-30 py-1.5 text-left text-xs"
+                            onClick={(e) => e.stopPropagation()}
                           >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteMock(m.id)}
-                            className="p-1.5 rounded-lg bg-[#121822] hover:bg-[#2A1418] border border-[#242F40] hover:border-[#EF4444]/40 text-[#94A0AE] hover:text-[#EF4444] cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuMockId(null);
+                                onEditMock(m);
+                              }}
+                              className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-[#38BDF8]" />
+                              <span>Editar Mock</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuMockId(null);
+                                onDuplicateMock(m.id);
+                              }}
+                              className="w-full px-3 py-2 hover:bg-[#202938] text-[#E8EDF2] flex items-center gap-2 cursor-pointer font-medium"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-[#94A0AE]" />
+                              <span>Duplicar Mock</span>
+                            </button>
+                            <div className="border-t border-[#2A3546] my-1" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuMockId(null);
+                                onDeleteMock(m.id);
+                              }}
+                              className="w-full px-3 py-2 hover:bg-[#202938] text-[#EF4444] flex items-center gap-2 cursor-pointer font-medium"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />
+                              <span>Excluir Mock</span>
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   )})}
