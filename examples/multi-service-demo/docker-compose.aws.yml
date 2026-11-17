@@ -1,4 +1,6 @@
-version: "3.9"
+networks:
+  mock-network:
+    driver: bridge
 
 services:
   studio-api:
@@ -7,61 +9,73 @@ services:
       dockerfile: Dockerfile
     container_name: studio-api
     ports:
-      - "3001:3001"
+      - "3001:80"
     environment:
-      PORT: "3001"
+      PORT: "80"
       STORAGE_TYPE: "dynamodb"
       DYNAMODB_TABLE: "scenario_mock_platform"
       AWS_REGION: "us-east-1"
+    networks:
+      mock-network:
+        aliases:
+          - mock-studio.empresa.interno
     restart: unless-stopped
 
-  api1:
+  servico-pagamentos:
     build:
       context: ../..
       dockerfile: examples/multi-service-demo/Dockerfile
-    container_name: api1
-    ports:
-      - "4001:8080"
+    container_name: servico-pagamentos
     environment:
-      SERVICE_NAME: "api1"
-      STUDIO_URL: "http://studio-api:3001"
+      SERVICE_NAME: "pagamentos"
+      STUDIO_URL: "http://mock-studio.empresa.interno"
       STUDIO_PROJECT_ID: "proj_demo"
-      API2_URL: "http://api2:8080"
-      API3_URL: "http://api3:8080"
     depends_on:
       - studio-api
-      - api2
-      - api3
+    networks:
+      mock-network:
+        aliases:
+          - pagamentos.empresa.interno
     restart: unless-stopped
 
-  api2:
+  servico-estoque:
     build:
       context: ../..
       dockerfile: examples/multi-service-demo/Dockerfile
-    container_name: api2
-    ports:
-      - "4002:8080"
+    container_name: servico-estoque
     environment:
-      SERVICE_NAME: "api2"
-      STUDIO_URL: "http://studio-api:3001"
+      SERVICE_NAME: "estoque"
+      STUDIO_URL: "http://mock-studio.empresa.interno"
       STUDIO_PROJECT_ID: "proj_demo"
-      API3_URL: "http://api3:8080"
+      API3_URL: "http://pagamentos.empresa.interno"
     depends_on:
       - studio-api
-      - api3
+      - servico-pagamentos
+    networks:
+      mock-network:
+        aliases:
+          - estoque.empresa.interno
     restart: unless-stopped
 
-  api3:
+  servico-checkout:
     build:
       context: ../..
       dockerfile: examples/multi-service-demo/Dockerfile
-    container_name: api3
+    container_name: servico-checkout
     ports:
-      - "4003:8080"
+      - "4001:80"
     environment:
-      SERVICE_NAME: "api3"
-      STUDIO_URL: "http://studio-api:3001"
+      SERVICE_NAME: "checkout"
+      STUDIO_URL: "http://mock-studio.empresa.interno"
       STUDIO_PROJECT_ID: "proj_demo"
+      API2_URL: "http://estoque.empresa.interno"
+      API3_URL: "http://pagamentos.empresa.interno"
     depends_on:
       - studio-api
+      - servico-estoque
+      - servico-pagamentos
+    networks:
+      mock-network:
+        aliases:
+          - checkout.empresa.interno
     restart: unless-stopped

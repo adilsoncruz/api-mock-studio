@@ -16,10 +16,11 @@ import (
 	"time"
 )
 
+// Gera um Trace-ID único de 128 bits no padrão W3C (32 caracteres hexadecimais)
 func generateTraceID() string {
-	b := make([]byte, 6)
+	b := make([]byte, 16)
 	_, _ = rand.Read(b)
-	return fmt.Sprintf("trace-%s", hex.EncodeToString(b))
+	return hex.EncodeToString(b)
 }
 
 func getEnv(key, defaultVal string) string {
@@ -30,13 +31,13 @@ func getEnv(key, defaultVal string) string {
 }
 
 func main() {
-	serviceNameFlag := flag.String("service", "", "Service name: api1, api2, or api3")
+	serviceNameFlag := flag.String("service", "", "Service name: checkout, estoque, or pagamentos")
 	portFlag := flag.String("port", "", "Port to listen on (default from PORT or 8081)")
 	flag.Parse()
 
 	serviceName := *serviceNameFlag
 	if serviceName == "" {
-		serviceName = getEnv("SERVICE_NAME", "api1")
+		serviceName = getEnv("SERVICE_NAME", "checkout")
 	}
 
 	port := *portFlag
@@ -44,10 +45,11 @@ func main() {
 		port = getEnv("PORT", "8081")
 	}
 
-	api2URL := getEnv("API2_URL", "http://api2:8080")
-	api3URL := getEnv("API3_URL", "http://api3:8080")
+	// URLs internas puras por DNS (porta padrão 80 HTTP, sem número de porta)
+	estoqueURL := getEnv("API2_URL", "http://estoque.empresa.interno")
+	pagamentosURL := getEnv("API3_URL", "http://pagamentos.empresa.interno")
 
-	// HTTP client configured with DefaultTransport (automatically respects HTTP_PROXY=http://127.0.0.1:8085)
+	// HTTP client que roteia automaticamente pelo proxy transparente local (HTTP_PROXY=http://127.0.0.1:8085)
 	httpClient := &http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{
@@ -63,17 +65,18 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"status":  "UP",
 			"service": serviceName,
+			"host":    r.Host,
 			"time":    time.Now().Format(time.RFC3339),
 		})
 	})
 
 	switch strings.ToLower(serviceName) {
-	case "api1", "checkout":
-		registerAPI1(mux, httpClient, api2URL, api3URL)
-	case "api2", "estoque":
-		registerAPI2(mux, httpClient, api3URL)
-	case "api3", "pagamentos":
-		registerAPI3(mux)
+	case "checkout", "api1":
+		registerCheckout(mux, httpClient, estoqueURL, pagamentosURL)
+	case "estoque", "api2":
+		registerEstoque(mux, httpClient, pagamentosURL)
+	case "pagamentos", "api3":
+		registerPagamentos(mux)
 	default:
 		log.Fatalf("Unknown service name: %q (must be checkout, estoque, or pagamentos)", serviceName)
 	}
@@ -86,10 +89,10 @@ func main() {
 }
 
 // =============================================================================
-// API 1: Orquestrador Inicial
-// Recebe requisição externa, repassa Scenario & Trace para API 2 e API 3
+// Checkout (API 1): Orquestrador Inicial
+// Recebe requisição externa, repassa Scenario & Trace para Estoque e Pagamentos
 // =============================================================================
-func registerAPI1(mux *http.ServeMux, client *http.Client, api2URL, api3URL string) {
+func registerCheckout(mux *http.ServeMux, client *http.Client, estoqueURL, pagamentosURL string) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		scenarioID := r.Header.Get("X-Scenario-Id")
 		traceID := r.Header.Get("X-Trace-Id")
@@ -97,13 +100,13 @@ func registerAPI1(mux *http.ServeMux, client *http.Client, api2URL, api3URL stri
 			traceID = generateTraceID()
 		}
 
-		log.Printf("[API1] Handling /api1/process (Scenario: %q, Trace: %q)", scenarioID, traceID)
+		log.Printf("[Checkout] Handling request (Scenario: %q, Trace: %q)", scenarioID, traceID)
 
-		// 1. Chamada downstream para API 2
-		api2Result := callDownstream(r.Context(), client, "api1", "api2", api2URL+"/api2/process", scenarioID, traceID)
+		// 1. Chamada downstream para o Estoque via DNS interno (porta padrão 80)
+		estoqueResult := callDownstream(r.Context(), client, "checkout.empresa.interno", "estoque.empresa.interno", estoqueURL+"/process", scenarioID, traceID)
 
-		// 2. Chamada downstream para API 3
-		api3Result := callDownstream(r.Context(), client, "api1", "api3", api3URL+"/api3/process", scenarioID, traceID)
+		// 2. Chamada downstream para Pagamentos via DNS interno (porta padrão 80)
+		pagamentosResult := callDownstream(r.Context(), client, "checkout.empresa.interno", "pagamentos.empresa.interno", pagamentosURL+"/process", scenarioID, traceID)
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Trace-Id", traceID)
@@ -112,27 +115,28 @@ func registerAPI1(mux *http.ServeMux, client *http.Client, api2URL, api3URL stri
 		}
 
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"service":      "api1",
+			"service":      "checkout.empresa.interno",
 			"status":       "COMPLETED",
 			"scenarioId":   scenarioID,
 			"traceId":      traceID,
 			"timestamp":    time.Now().Format(time.RFC3339),
 			"integrations": map[string]interface{}{
-				"api2": api2Result,
-				"api3": api3Result,
+				"estoque":    estoqueResult,
+				"pagamentos": pagamentosResult,
 			},
 		})
 	}
 
+	mux.HandleFunc("/process", handler)
 	mux.HandleFunc("/api1/process", handler)
 	mux.HandleFunc("/", handler)
 }
 
 // =============================================================================
-// API 2: Serviço Intermediário
-// Recebe requisição de API 1 e chama downstream API 3
+// Estoque (API 2): Serviço Intermediário
+// Recebe requisição de Checkout e chama Pagamentos via DNS interno
 // =============================================================================
-func registerAPI2(mux *http.ServeMux, client *http.Client, api3URL string) {
+func registerEstoque(mux *http.ServeMux, client *http.Client, pagamentosURL string) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		scenarioID := r.Header.Get("X-Scenario-Id")
 		traceID := r.Header.Get("X-Trace-Id")
@@ -140,10 +144,10 @@ func registerAPI2(mux *http.ServeMux, client *http.Client, api3URL string) {
 			traceID = generateTraceID()
 		}
 
-		log.Printf("[API2] Handling /api2/process (Scenario: %q, Trace: %q). Calling API3...", scenarioID, traceID)
+		log.Printf("[Estoque] Handling request (Scenario: %q, Trace: %q). Calling Pagamentos...", scenarioID, traceID)
 
-		// Chamada downstream para API 3
-		api3Result := callDownstream(r.Context(), client, "api2", "api3", api3URL+"/api3/process", scenarioID, traceID)
+		// Chamada downstream para Pagamentos via DNS interno (porta padrão 80)
+		pagamentosResult := callDownstream(r.Context(), client, "estoque.empresa.interno", "pagamentos.empresa.interno", pagamentosURL+"/process", scenarioID, traceID)
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Trace-Id", traceID)
@@ -152,26 +156,27 @@ func registerAPI2(mux *http.ServeMux, client *http.Client, api3URL string) {
 		}
 
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"service":      "api2",
+			"service":      "estoque.empresa.interno",
 			"status":       "SUCCESS",
 			"scenarioId":   scenarioID,
 			"traceId":      traceID,
 			"timestamp":    time.Now().Format(time.RFC3339),
 			"integrations": map[string]interface{}{
-				"api3": api3Result,
+				"pagamentos": pagamentosResult,
 			},
 		})
 	}
 
+	mux.HandleFunc("/process", handler)
 	mux.HandleFunc("/api2/process", handler)
 	mux.HandleFunc("/", handler)
 }
 
 // =============================================================================
-// API 3: Serviço Terminal
+// Pagamentos (API 3): Serviço Terminal
 // Atende a chamada final caso não seja mockada
 // =============================================================================
-func registerAPI3(mux *http.ServeMux) {
+func registerPagamentos(mux *http.ServeMux) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		scenarioID := r.Header.Get("X-Scenario-Id")
 		traceID := r.Header.Get("X-Trace-Id")
@@ -179,7 +184,7 @@ func registerAPI3(mux *http.ServeMux) {
 			traceID = generateTraceID()
 		}
 
-		log.Printf("[API3] Handling /api3/process (REAL CALL ATENDIDA, Scenario: %q, Trace: %q)", scenarioID, traceID)
+		log.Printf("[Pagamentos] Handling request (REAL CALL ATENDIDA, Scenario: %q, Trace: %q)", scenarioID, traceID)
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-Trace-Id", traceID)
@@ -188,16 +193,17 @@ func registerAPI3(mux *http.ServeMux) {
 		}
 
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"service":    "api3",
+			"service":    "pagamentos.empresa.interno",
 			"nature":     "REAL_SERVICE_CALL",
 			"status":     "REAL_SUCCESS",
-			"message":    "Execução real atendida pelo container da API 3",
+			"message":    "Execução real atendida pelo serviço de pagamentos",
 			"scenarioId": scenarioID,
 			"traceId":    traceID,
 			"timestamp":  time.Now().Format(time.RFC3339),
 		})
 	}
 
+	mux.HandleFunc("/process", handler)
 	mux.HandleFunc("/api3/process", handler)
 	mux.HandleFunc("/", handler)
 }

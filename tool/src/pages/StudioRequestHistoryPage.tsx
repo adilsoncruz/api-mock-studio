@@ -1171,7 +1171,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                     <span className="font-semibold">Sub-request Downstream (Nível 2)</span>
                   </div>
                   <span className="font-mono text-[10px] text-[#C4CDD8]">
-                    Origem: Gateway (:8082)
+                    Origem: {activeRecord.originApiId || 'checkout.empresa.interno'}
                   </span>
                 </div>
               )}

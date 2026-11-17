@@ -11,12 +11,11 @@ export function getEffectiveHost(item: {
   const headers = item.requestHeaders || {};
   if (headers['Host']) return headers['Host'];
   if (headers['host']) return headers['host'];
-  // Fallbacks for microservices in multi-hop scenario
-  if (item.endpoint.includes('/estoque') || item.endpoint.includes('/stock')) return 'localhost:8083';
-  if (item.endpoint.includes('/pagamentos') || item.endpoint.includes('/payments')) return 'localhost:8082';
-  if (item.endpoint.includes('/antifraude') || item.endpoint.includes('/fraud')) return 'localhost:8084';
-  if (item.endpoint.includes('/adquirente') || item.endpoint.includes('/acquirer')) return 'localhost:8086';
-  return 'localhost';
+  // DNS corporativo interno (sem portas)
+  if (item.endpoint.includes('/estoque') || item.endpoint.includes('/stock')) return 'estoque.empresa.interno';
+  if (item.endpoint.includes('/pagamentos') || item.endpoint.includes('/payments')) return 'pagamentos.empresa.interno';
+  if (item.endpoint.includes('/checkout')) return 'checkout.empresa.interno';
+  return 'checkout.empresa.interno';
 }
 
 export function orderTraceSteps(items: StudioRequestHistoryItem[]): StudioRequestHistoryItem[] {
