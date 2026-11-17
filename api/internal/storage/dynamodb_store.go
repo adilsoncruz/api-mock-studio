@@ -101,13 +101,63 @@ func (s *DynamoDBStore) deleteItem(ctx context.Context, pk, sk string) error {
 	return err
 }
 
+func (s *DynamoDBStore) scanItems(ctx context.Context, pkPrefix string) ([]string, error) {
+	if s.client == nil || s.tableName == "" {
+		return nil, nil
+	}
+	out, err := s.client.Scan(ctx, &dynamodb.ScanInput{
+		TableName:        aws.String(s.tableName),
+		FilterExpression: aws.String("begins_with(PK, :prefix)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":prefix": &types.AttributeValueMemberS{Value: pkPrefix},
+		},
+	})
+	if err != nil {
+		log.Printf("[ERROR] DynamoDB Scan (%s): %v", pkPrefix, err)
+		return nil, err
+	}
+	results := make([]string, 0, len(out.Items))
+	for _, item := range out.Items {
+		if dataVal, ok := item["Data"].(*types.AttributeValueMemberS); ok && dataVal.Value != "" {
+			results = append(results, dataVal.Value)
+		}
+	}
+	return results, nil
+}
+
 // Bootstrap
 func (s *DynamoDBStore) GetBootstrap(ctx context.Context) (*domain.StudioBootstrapData, error) {
-	return s.fallback.GetBootstrap(ctx)
+	projects, _ := s.ListProjects(ctx)
+	apis, _ := s.ListApis(ctx)
+	scenarios, _ := s.ListScenarios(ctx)
+	mocks, _ := s.ListMocks(ctx)
+
+	fallbackBoot, err := s.fallback.GetBootstrap(ctx)
+	if err != nil {
+		fallbackBoot = &domain.StudioBootstrapData{}
+	}
+	fallbackBoot.Projects = projects
+	fallbackBoot.Apis = apis
+	fallbackBoot.Scenarios = scenarios
+	fallbackBoot.Mocks = mocks
+	return fallbackBoot, nil
 }
 
 // Projects
 func (s *DynamoDBStore) ListProjects(ctx context.Context) ([]domain.StudioProject, error) {
+	if s.client != nil && s.tableName != "" {
+		raws, err := s.scanItems(ctx, "PROJECT#")
+		if err == nil && len(raws) > 0 {
+			list := make([]domain.StudioProject, 0, len(raws))
+			for _, r := range raws {
+				var p domain.StudioProject
+				if err := json.Unmarshal([]byte(r), &p); err == nil {
+					list = append(list, p)
+				}
+			}
+			return list, nil
+		}
+	}
 	return s.fallback.ListProjects(ctx)
 }
 
@@ -128,6 +178,19 @@ func (s *DynamoDBStore) DeleteProject(ctx context.Context, id string) error {
 
 // APIs
 func (s *DynamoDBStore) ListApis(ctx context.Context) ([]domain.StudioApi, error) {
+	if s.client != nil && s.tableName != "" {
+		raws, err := s.scanItems(ctx, "API#")
+		if err == nil && len(raws) > 0 {
+			list := make([]domain.StudioApi, 0, len(raws))
+			for _, r := range raws {
+				var a domain.StudioApi
+				if err := json.Unmarshal([]byte(r), &a); err == nil {
+					list = append(list, a)
+				}
+			}
+			return list, nil
+		}
+	}
 	return s.fallback.ListApis(ctx)
 }
 
@@ -148,6 +211,19 @@ func (s *DynamoDBStore) DeleteApi(ctx context.Context, id string) error {
 
 // Scenarios
 func (s *DynamoDBStore) ListScenarios(ctx context.Context) ([]domain.StudioScenario, error) {
+	if s.client != nil && s.tableName != "" {
+		raws, err := s.scanItems(ctx, "SCENARIO#")
+		if err == nil && len(raws) > 0 {
+			list := make([]domain.StudioScenario, 0, len(raws))
+			for _, r := range raws {
+				var sc domain.StudioScenario
+				if err := json.Unmarshal([]byte(r), &sc); err == nil {
+					list = append(list, sc)
+				}
+			}
+			return list, nil
+		}
+	}
 	return s.fallback.ListScenarios(ctx)
 }
 
@@ -177,6 +253,19 @@ func (s *DynamoDBStore) DeleteScenario(ctx context.Context, id string) error {
 
 // Mocks
 func (s *DynamoDBStore) ListMocks(ctx context.Context) ([]domain.StudioMock, error) {
+	if s.client != nil && s.tableName != "" {
+		raws, err := s.scanItems(ctx, "MOCK#")
+		if err == nil && len(raws) > 0 {
+			list := make([]domain.StudioMock, 0, len(raws))
+			for _, r := range raws {
+				var m domain.StudioMock
+				if err := json.Unmarshal([]byte(r), &m); err == nil {
+					list = append(list, m)
+				}
+			}
+			return list, nil
+		}
+	}
 	return s.fallback.ListMocks(ctx)
 }
 
