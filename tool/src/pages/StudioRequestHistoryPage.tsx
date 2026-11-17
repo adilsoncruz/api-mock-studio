@@ -632,7 +632,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
                                 <HttpMethodBadge method={step.method} />
 
-                                {isReal && (
+                                {getEffectiveHost(step) && (
                                   <span className="text-[#9BA6B5] text-[11px] font-mono font-normal bg-[#18212F] px-1.5 py-0.5 rounded border border-[#26354A]">
                                     {getEffectiveHost(step)}
                                   </span>
@@ -869,7 +869,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                             {isSubRequest && (
                               <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
                             )}
-                            {isReal && (
+                            {getEffectiveHost(item) && (
                               <span className="text-[#8E9BAE] text-[10px] bg-[#161D29] px-1.5 py-0.5 rounded border border-[#242E3D]">
                                 {getEffectiveHost(item)}
                               </span>
@@ -1063,12 +1063,11 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
               <div className="flex items-center gap-2 min-w-0">
                 <HttpMethodBadge method={activeRecord.method} />
                 <div className="min-w-0 truncate font-mono text-[12px]">
-                  {!activeRecord.selectedMockId &&
-                    activeRecord.executionMode !== 'MOCKED' && (
-                      <span className="text-[#9BA6B5] text-[11px] mr-1.5 font-normal bg-[#1B2433] px-1.5 py-0.5 rounded border border-[#2B3B54]">
-                        {getEffectiveHost(activeRecord)}
-                      </span>
-                    )}
+                  {getEffectiveHost(activeRecord) && (
+                    <span className="text-[#9BA6B5] text-[11px] mr-1.5 font-normal bg-[#1B2433] px-1.5 py-0.5 rounded border border-[#2B3B54]">
+                      {getEffectiveHost(activeRecord)}
+                    </span>
+                  )}
                   <span className="text-[13px] font-semibold text-white truncate">
                     {activeRecord.endpoint}
                   </span>
