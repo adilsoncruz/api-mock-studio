@@ -238,12 +238,12 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
             <thead>
               <tr className="border-b border-[#2A3440] bg-[#0B0E13]/60 text-[11px] font-semibold uppercase tracking-wider text-[#94A0AE]">
                 <th className="py-3 px-4">Nome &amp; Mock ID</th>
-                <th className="py-3 px-4">API Origem → Destino</th>
+                <th className="py-3 px-4">Origem → Destino</th>
                 <th className="py-3 px-4">Método</th>
                 <th className="py-3 px-4">Endpoint</th>
                 <th className="py-3 px-4">HTTP</th>
                 <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Expiração</th>
+                <th className="py-3 px-3 text-center">Exp.</th>
                 <th className="py-3 px-4 text-right">Ações</th>
               </tr>
             </thead>
@@ -270,17 +270,14 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
-                      <div className="text-[11px] text-[#94A0AE]">
-                        Origem:{' '}
-                        <span className="text-[#E8EDF2] font-mono">
-                          {originApi ? `${originApi.name} (${originApi.id})` : 'Qualquer origem'}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <span className="text-[#94A0AE] max-w-[130px] truncate" title={originApi ? originApi.name : 'Qualquer origem'}>
+                          {originApi ? originApi.name : 'Qualquer'}
                         </span>
-                      </div>
-                      <div className="text-xs font-medium text-[#FF9F3D] mt-1 flex flex-wrap items-center gap-1.5">
-                        <span>Destino: {targetApi?.name || mock.targetApiId}</span>
-                        <span className="font-mono text-[10px] text-[#FFB366] bg-[#1F170B] px-1.5 py-0.5 rounded border border-[#FF7A00]/30 font-semibold">
-                          targetApiId: {mock.targetApiId}
+                        <span className="text-[#64748B] font-semibold">→</span>
+                        <span className="text-[#FF9F3D] font-medium max-w-[150px] truncate" title={targetApi ? targetApi.name : mock.targetApiId}>
+                          {targetApi ? targetApi.name : mock.targetApiId}
                         </span>
                       </div>
                     </td>
@@ -289,7 +286,7 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
                       <HttpMethodBadge method={mock.method} />
                     </td>
 
-                    <td className="py-3.5 px-4 font-mono text-[#E8EDF2]">
+                    <td className="py-3.5 px-4 font-mono text-[#E8EDF2] max-w-[280px] truncate" title={mock.endpoint}>
                       {mock.endpoint}
                     </td>
 
@@ -301,7 +298,7 @@ export const StudioMocksPage: React.FC<StudioMocksPageProps> = ({
                       <EntityStatusBadge status={mock.status} />
                     </td>
 
-                    <td className="py-3.5 px-4 font-mono text-[11px] text-[#94A0AE]">
+                    <td className="py-3.5 px-3 font-mono text-[11px] text-[#94A0AE] text-center">
                       {formatTtl(mock.ttlSeconds)}
                     </td>
 
