@@ -12,23 +12,28 @@ import (
 )
 
 type TelemetryEvent struct {
-	TraceID           string            `json:"traceId,omitempty"`
-	ExecutionID       string            `json:"executionId,omitempty"`
-	ScenarioID        string            `json:"scenarioId"`
-	ExecutionMode     string            `json:"executionMode"` // MOCKED, REAL_CALL, INBOUND_ENTRY
-	Method            string            `json:"method"`
-	Host              string            `json:"host,omitempty"`
-	Endpoint          string            `json:"endpoint"`
-	HttpStatus        int               `json:"httpStatus"`
-	DurationMs        int64             `json:"durationMs"`
-	SelectedMockId    string            `json:"selectedMockId,omitempty"`
-	ParentEndpoint    string            `json:"parentEndpoint,omitempty"`
-	OriginApiId       string            `json:"originApiId,omitempty"`
-	RequestHeaders    map[string]string `json:"requestHeaders,omitempty"`
-	RequestBody       string            `json:"requestBody,omitempty"`
-	ResponseHeaders   map[string]string `json:"responseHeaders,omitempty"`
-	ResponseBody      string            `json:"responseBody,omitempty"`
-	DiagnosticSummary string            `json:"diagnosticSummary,omitempty"`
+	TraceID             string            `json:"traceId,omitempty"`
+	ExecutionID         string            `json:"executionId,omitempty"`
+	ScenarioID          string            `json:"scenarioId"`
+	ExecutionMode       string            `json:"executionMode"` // MOCKED, REAL_CALL, INBOUND_ENTRY
+	Method              string            `json:"method"`
+	Host                string            `json:"host,omitempty"`
+	Endpoint            string            `json:"endpoint"`
+	HttpStatus          int               `json:"httpStatus"`
+	DurationMs          int64             `json:"durationMs"`
+	SelectedMockId      string            `json:"selectedMockId,omitempty"`
+	SelectedMockName    string            `json:"selectedMockName,omitempty"`
+	MatchingResult      string            `json:"matchingResult,omitempty"`
+	ResolutionStrategy  string            `json:"resolutionStrategy,omitempty"`
+	Score               float64           `json:"score,omitempty"`
+	EvaluatedRulesCount int               `json:"evaluatedRulesCount,omitempty"`
+	ParentEndpoint      string            `json:"parentEndpoint,omitempty"`
+	OriginApiId         string            `json:"originApiId,omitempty"`
+	RequestHeaders      map[string]string `json:"requestHeaders,omitempty"`
+	RequestBody         string            `json:"requestBody,omitempty"`
+	ResponseHeaders     map[string]string `json:"responseHeaders,omitempty"`
+	ResponseBody        string            `json:"responseBody,omitempty"`
+	DiagnosticSummary   string            `json:"diagnosticSummary,omitempty"`
 }
 
 type TrafficRecorder struct {

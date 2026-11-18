@@ -63,6 +63,17 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
   const [expandedTraceIds, setExpandedTraceIds] = useState<Set<string>>(new Set());
 
+  const isDynamicParameterMatch = (item: StudioRequestHistoryItem) => {
+    return (
+      item.resolutionStrategy === 'DYNAMIC_RULES' ||
+      (typeof item.score === 'number' && item.score > 0) ||
+      Boolean(
+        item.diagnosticSummary &&
+          /din[aâ]mico|regras|crit[eé]rios|pts/i.test(item.diagnosticSummary)
+      )
+    );
+  };
+
   const toggleExpandTrace = (traceId: string) => {
     setExpandedTraceIds((prev) => {
       const next = new Set(prev);
@@ -643,10 +654,17 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                                 </span>
 
                                 {isMocked ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
-                                    <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
-                                    MOCKADO {step.selectedMockId ? `(${step.selectedMockId})` : ''}
-                                  </span>
+                                  isDynamicParameterMatch(step) ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#022c22] text-[#34d399] border border-[#10b981]/50 whitespace-nowrap shadow-sm shadow-[#10b981]/20">
+                                      <SlidersHorizontal className="w-3 h-3 text-[#34d399]" />
+                                      MATCH POR PARÂMETROS ({step.score ?? 30} pts)
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1e1b4b] text-[#a5b4fc] border border-[#6366f1]/40 whitespace-nowrap">
+                                      <CheckCircle2 className="w-3 h-3 text-[#818cf8]" />
+                                      MOCK PADRÃO / FALLBACK (0 pts)
+                                    </span>
+                                  )
                                 ) : isReal ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
                                     <Globe className="w-3 h-3 text-[#60A5FA]" />
@@ -656,6 +674,15 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2E1065] text-[#C084FC] border border-[#A855F7]/40 whitespace-nowrap">
                                     <ArrowRight className="w-3 h-3 text-[#C084FC]" />
                                     ENTRADA
+                                  </span>
+                                )}
+
+                                {isMocked && (step.selectedMockName || step.selectedMockId) && (
+                                  <span
+                                    className="text-[#FF850A] font-mono font-semibold text-[11px] bg-[#251A10] px-1.5 py-0.5 rounded border border-[#FF7A00]/30 max-w-[180px] truncate"
+                                    title={step.selectedMockName || step.selectedMockId}
+                                  >
+                                    {step.selectedMockName || step.selectedMockId}
                                   </span>
                                 )}
 
@@ -839,10 +866,17 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         <td className="py-3 px-2">
                           <div className="flex items-center gap-1">
                             {isMocked ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#052E16] text-[#4ADE80] border border-[#22C55E]/40 whitespace-nowrap">
-                                <CheckCircle2 className="w-3 h-3 text-[#22C55E]" />
-                                MOCKADO
-                              </span>
+                              isDynamicParameterMatch(item) ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#022c22] text-[#34d399] border border-[#10b981]/50 whitespace-nowrap shadow-sm shadow-[#10b981]/20">
+                                  <SlidersHorizontal className="w-3 h-3 text-[#34d399]" />
+                                  MATCH POR REGRAS ({item.score ?? 30} pts)
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1e1b4b] text-[#a5b4fc] border border-[#6366f1]/40 whitespace-nowrap">
+                                  <CheckCircle2 className="w-3 h-3 text-[#818cf8]" />
+                                  MOCK PADRÃO (0 pts)
+                                </span>
+                              )
                             ) : isReal ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
                                 <Globe className="w-3 h-3 text-[#60A5FA]" />
@@ -880,11 +914,23 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         <td className="py-3 px-2">
                           <HttpStatusBadge status={item.httpStatus} />
                         </td>
-                        <td className="py-3 px-2 truncate max-w-[150px]">
+                        <td className="py-3 px-2 truncate max-w-[180px]">
                           {isMocked ? (
-                            <span className="font-mono text-[11px] font-bold text-[#FF850A]">
-                              {item.selectedMockId || item.selectedMockName || 'mock_ativo'}
-                            </span>
+                            <div className="flex flex-col">
+                              <span className="font-mono text-[11px] font-bold text-[#FF850A] truncate">
+                                {item.selectedMockName || item.selectedMockId || 'mock_ativo'}
+                              </span>
+                              {isDynamicParameterMatch(item) ? (
+                                <span className="text-[10px] text-[#34d399] font-medium flex items-center gap-1">
+                                  <SlidersHorizontal className="w-2.5 h-2.5 shrink-0" />
+                                  <span>Filtro de payload/headers</span>
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-[#818cf8] font-medium">
+                                  Mock default do endpoint
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-[11px] text-[#64748B] italic">
                               — (Sem Mock)
@@ -1175,12 +1221,34 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                 </div>
               )}
 
-              <div className="pt-1.5 border-t border-[#222C3B] flex items-center gap-2">
-                <span className="text-[#9BA6B5]">Mock:</span>
-                <Box className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
-                <span className="font-bold text-white">
-                  {activeRecord.selectedMockName || 'identidade_aprovada'}
-                </span>
+              <div className="pt-2 border-t border-[#222C3B] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 truncate">
+                  <span className="text-[#9BA6B5]">Mock:</span>
+                  <Box className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                  <span className="font-bold text-white truncate">
+                    {activeRecord.selectedMockName ||
+                      activeRecord.selectedMockId ||
+                      (activeRecord.executionMode === 'REAL_CALL'
+                        ? 'Sem Mock (Chamada Real)'
+                        : 'Mock Padrão')}
+                  </span>
+                </div>
+                {activeRecord.executionMode === 'REAL_CALL' ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                    <Globe className="w-3 h-3 text-[#60A5FA]" />
+                    CHAMADA REAL
+                  </span>
+                ) : isDynamicParameterMatch(activeRecord) ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#022c22] text-[#34d399] border border-[#10b981]/50 whitespace-nowrap shadow-sm shadow-[#10b981]/20">
+                    <SlidersHorizontal className="w-3 h-3 text-[#34d399]" />
+                    MATCH POR PARÂMETROS ({activeRecord.score ?? 30} pts)
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1e1b4b] text-[#a5b4fc] border border-[#6366f1]/40 whitespace-nowrap">
+                    <CheckCircle2 className="w-3 h-3 text-[#818cf8]" />
+                    MOCK PADRÃO (0 pts)
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1325,15 +1393,133 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
             {/* SUB-TAB 3: MATCHING */}
             {activeDetailTab === 'matching' && (
-              <div className="space-y-3">
-                <div className="p-3.5 rounded-[8px] bg-[#141A24] border border-[#222C3B] space-y-2 text-[12px]">
-                  <div className="flex items-center gap-2 font-semibold text-white">
-                    <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
-                    <span>Diagnóstico de Matching</span>
+              <div className="space-y-3.5">
+                {/* Match Strategy Card */}
+                <div
+                  className={`p-4 rounded-[10px] border space-y-3 text-[12px] ${
+                    isDynamicParameterMatch(activeRecord)
+                      ? 'bg-gradient-to-br from-[#022c22]/70 via-[#0d1f19] to-[#141A24] border-[#10b981]/40'
+                      : 'bg-[#141A24] border-[#222C3B]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 font-semibold text-white">
+                      {isDynamicParameterMatch(activeRecord) ? (
+                        <>
+                          <div className="p-1.5 rounded-lg bg-[#10b981]/20 text-[#34d399]">
+                            <SlidersHorizontal className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="text-[13px] font-bold text-[#34d399]">
+                              Match Dinâmico por Parâmetros / Regras
+                            </span>
+                            <div className="text-[11px] font-normal text-[#9BA6B5]">
+                              Estratégia: {activeRecord.resolutionStrategy || 'DYNAMIC_RULES'}
+                            </div>
+                          </div>
+                        </>
+                      ) : activeRecord.executionMode === 'REAL_CALL' ? (
+                        <>
+                          <div className="p-1.5 rounded-lg bg-[#3B82F6]/20 text-[#60A5FA]">
+                            <Globe className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="text-[13px] font-bold text-[#60A5FA]">
+                              Execução na API Real (Passthrough)
+                            </span>
+                            <div className="text-[11px] font-normal text-[#9BA6B5]">
+                              Integração configurada sem mock ativo neste cenário
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="p-1.5 rounded-lg bg-[#6366f1]/20 text-[#a5b4fc]">
+                            <CheckCircle2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <span className="text-[13px] font-bold text-[#a5b4fc]">
+                              Mock Padrão / Fallback
+                            </span>
+                            <div className="text-[11px] font-normal text-[#9BA6B5]">
+                              Nenhuma regra específica satisfeita; aplicado mock default
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2.5 py-1 rounded-full font-bold text-[11px] border ${
+                          isDynamicParameterMatch(activeRecord)
+                            ? 'bg-[#10b981]/20 text-[#34d399] border-[#10b981]/40 shadow-sm shadow-[#10b981]/20'
+                            : 'bg-[#1F2937] text-[#9BA6B5] border-[#374151]'
+                        }`}
+                      >
+                        Score: {activeRecord.score ?? (isDynamicParameterMatch(activeRecord) ? 30 : 0)} pts
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-[#C4CDD8] leading-relaxed">
-                    {activeRecord.diagnosticSummary}
-                  </p>
+
+                  {/* Mock Resolved Info */}
+                  <div className="p-3 rounded-lg bg-[#0E131B] border border-[#1E2736] space-y-1.5">
+                    <div className="text-[11px] text-[#9BA6B5]">Mock Selecionado para Resposta:</div>
+                    <div className="flex items-center gap-2">
+                      <Box className="w-4 h-4 text-[#FF7A00]" />
+                      <span className="font-mono text-[12px] font-bold text-[#FF850A]">
+                        {activeRecord.selectedMockName || activeRecord.selectedMockId || 'Mock Default'}
+                      </span>
+                      {activeRecord.selectedMockId && (
+                        <span className="text-[10px] text-[#64748B] font-mono">
+                          (ID: {activeRecord.selectedMockId})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Diagnostics text */}
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold text-[#D0D7E2]">
+                      Resumo da Decisão do Proxy:
+                    </div>
+                    <p className="text-[#C4CDD8] text-[12px] leading-relaxed bg-[#0E131B]/60 p-2.5 rounded border border-[#1E2736]">
+                      {activeRecord.diagnosticSummary || 'Nenhum detalhe adicional fornecido pelo proxy.'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Parameters Breakdown Card */}
+                <div className="p-3.5 rounded-[10px] bg-[#141A24] border border-[#222C3B] space-y-2.5 text-[12px]">
+                  <div className="flex items-center gap-2 font-semibold text-white">
+                    <FileCode2 className="w-4 h-4 text-[#FF7A00]" />
+                    <span>Parâmetros Recebidos na Requisição</span>
+                  </div>
+
+                  {activeRecord.requestBody ? (
+                    <div className="space-y-1">
+                      <div className="text-[11px] text-[#9BA6B5]">Payload / Body JSON:</div>
+                      <pre className="p-2.5 rounded bg-[#0E131B] border border-[#1E2736] font-mono text-[11px] text-[#E2E8F0] overflow-x-auto max-h-[160px]">
+                        {activeRecord.requestBody}
+                      </pre>
+                    </div>
+                  ) : null}
+
+                  {Object.keys(activeRecord.requestHeaders || {}).length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[11px] text-[#9BA6B5]">Headers de Contexto:</div>
+                      <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+                        {Object.entries(activeRecord.requestHeaders)
+                          .filter(([k]) => ['x-scenario-id', 'x-trace-id', 'content-type'].includes(k.toLowerCase()))
+                          .map(([k, v]) => (
+                            <div key={k} className="p-1.5 rounded bg-[#0E131B] border border-[#1E2736] truncate">
+                              <span className="text-[#8E9BAE]">{k}:</span>{' '}
+                              <span className="text-[#FBBF24]">{v}</span>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <button
@@ -1344,10 +1530,10 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                       activeRecord.integrationId
                     )
                   }
-                  className="w-full py-2 px-3 rounded-[8px] bg-[#1A2230] hover:bg-[#222C3D] border border-[#2B374B] text-[12px] font-medium text-white inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-[8px] bg-gradient-to-r from-[#2B1D12] to-[#1E2738] hover:from-[#3D2818] hover:to-[#2A374F] border border-[#FF7A00]/40 text-[12px] font-medium text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF7A00]" />
-                  <span>Abrir no Match Inspector</span>
+                  <SlidersHorizontal className="w-4 h-4 text-[#FF7A00]" />
+                  <span>Abrir Regras no Match Inspector</span>
                 </button>
               </div>
             )}

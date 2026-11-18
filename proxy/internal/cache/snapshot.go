@@ -32,6 +32,7 @@ type MatchingRuleGroup struct {
 
 type MockDefinition struct {
 	ID             string              `json:"id"`
+	Name           string              `json:"name,omitempty"`
 	ScenarioID     string              `json:"scenarioId"`
 	ProjectID      string              `json:"projectId"`
 	TargetApiID    string              `json:"targetApiId,omitempty"`

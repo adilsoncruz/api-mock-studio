@@ -499,6 +499,7 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 
 	type proxyMockItem struct {
 		ID             string                     `json:"id"`
+		Name           string                     `json:"name,omitempty"`
 		ScenarioID     string                     `json:"scenarioId"`
 		ProjectID      string                     `json:"projectId"`
 		TargetApiID    string                     `json:"targetApiId,omitempty"`
@@ -562,6 +563,7 @@ func (s *Server) handleProxyMocks(w http.ResponseWriter, r *http.Request) {
 
 		result = append(result, proxyMockItem{
 			ID:             m.ID,
+			Name:           m.Name,
 			ScenarioID:     m.ScenarioId,
 			ProjectID:      m.ProjectId,
 			TargetApiID:    m.TargetApiId,
@@ -916,6 +918,11 @@ func (s *Server) handleRecordTelemetry(w http.ResponseWriter, r *http.Request) {
 			item.DiagnosticSummary = "Integração não mockada no cenário: chamada executada na API Real."
 		} else {
 			item.DiagnosticSummary = "Mock resolvido pela API de Mock."
+		}
+	}
+	if item.SelectedMockId != "" && item.SelectedMockName == "" {
+		if m, err := s.store.GetMock(r.Context(), item.SelectedMockId); err == nil && m.Name != "" {
+			item.SelectedMockName = m.Name
 		}
 	}
 

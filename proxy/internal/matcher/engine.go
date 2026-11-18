@@ -17,9 +17,14 @@ import (
 )
 
 type MatchResult struct {
-	Matched  bool
-	MockID   string
-	Response *MockResponse
+	Matched            bool
+	MockID             string
+	MockName           string
+	ResolutionStrategy string
+	Score              float64
+	MatchedRules       []string
+	DiagnosticSummary  string
+	Response           *MockResponse
 }
 
 type MockResponse struct {
@@ -38,8 +43,9 @@ func NewEngine(localCache *cache.LocalCache) *Engine {
 }
 
 type candidateMatch struct {
-	mock  cache.MockDefinition
-	score float64
+	mock         cache.MockDefinition
+	score        float64
+	matchedRules []string
 }
 
 func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchResult, error) {
@@ -134,14 +140,16 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 		if len(m.MatchingGroups) > 0 {
 			allGroupsPassed := true
 			totalMockScore := 0.0
+			var mockMatchedRules []string
 
 			for _, group := range m.MatchingGroups {
-				passed, groupScore := evaluateRuleGroup(group, req, parsedBody, parsedQuery)
+				passed, groupScore, groupRules := evaluateRuleGroup(group, req, parsedBody, parsedQuery)
 				if !passed {
 					allGroupsPassed = false
 					break
 				}
 				totalMockScore += groupScore
+				mockMatchedRules = append(mockMatchedRules, groupRules...)
 			}
 
 			if !allGroupsPassed {
@@ -149,14 +157,16 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 			}
 
 			candidates = append(candidates, candidateMatch{
-				mock:  m,
-				score: totalMockScore,
+				mock:         m,
+				score:        totalMockScore,
+				matchedRules: mockMatchedRules,
 			})
 		} else {
 			// Mock without explicit conditions acts as fallback (score 0)
 			candidates = append(candidates, candidateMatch{
-				mock:  m,
-				score: 0.0,
+				mock:         m,
+				score:        0.0,
+				matchedRules: nil,
 			})
 		}
 	}
@@ -176,13 +186,42 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 		return candidates[i].mock.ID < candidates[j].mock.ID
 	})
 
-	winningMock := candidates[0].mock
+	winningCandidate := candidates[0]
+	winningMock := winningCandidate.mock
+
+	resolutionStrategy := "FALLBACK"
+	mockName := winningMock.Name
+	if mockName == "" {
+		mockName = winningMock.ID
+	}
+	var diagnosticSummary string
+
+	if winningCandidate.score > 0 || len(winningCandidate.matchedRules) > 0 {
+		resolutionStrategy = "DYNAMIC_RULES"
+		ruleDesc := strings.Join(winningCandidate.matchedRules, ", ")
+		if ruleDesc == "" {
+			ruleDesc = "Critérios de matching satisfeitos"
+		}
+		diagnosticSummary = fmt.Sprintf("Match dinâmico aprovado: %s | Score: %.0f | Mock: %s",
+			ruleDesc, winningCandidate.score, mockName)
+	} else {
+		resolutionStrategy = "FALLBACK"
+		diagnosticSummary = fmt.Sprintf("Mock fallback padrão '%s' selecionado por rota e método (Score: 0).", mockName)
+	}
 
 	// Match found! Build MockResponse
 	headers := make(http.Header)
 	headers.Set("Content-Type", "application/json")
 	headers.Set("X-Mock-Proxy-Resolved", winningMock.ID)
 	headers.Set("X-Scenario-Id", winningMock.ScenarioID)
+	headers.Set("X-Mock-Proxy-Matching", resolutionStrategy)
+	headers.Set("X-Mock-Proxy-Score", fmt.Sprintf("%.0f", winningCandidate.score))
+	if len(winningCandidate.matchedRules) > 0 {
+		headers.Set("X-Mock-Proxy-Rules", strings.Join(winningCandidate.matchedRules, "; "))
+	}
+	if mockName != "" {
+		headers.Set("X-Mock-Proxy-Name", mockName)
+	}
 
 	for k, v := range winningMock.Response.Headers {
 		headers.Set(k, v)
@@ -199,8 +238,13 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 	}
 
 	return &MatchResult{
-		Matched: true,
-		MockID:  winningMock.ID,
+		Matched:             true,
+		MockID:              winningMock.ID,
+		MockName:            mockName,
+		ResolutionStrategy:  resolutionStrategy,
+		Score:               winningCandidate.score,
+		MatchedRules:        winningCandidate.matchedRules,
+		DiagnosticSummary:   diagnosticSummary,
 		Response: &MockResponse{
 			StatusCode: status,
 			Headers:    headers,
@@ -210,46 +254,57 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 	}, nil
 }
 
-func evaluateRuleGroup(group cache.MatchingRuleGroup, req *normalize.ProxyRequest, parsedBody map[string]any, query url.Values) (bool, float64) {
+func evaluateRuleGroup(group cache.MatchingRuleGroup, req *normalize.ProxyRequest, parsedBody map[string]any, query url.Values) (bool, float64, []string) {
 	if len(group.Conditions) == 0 && len(group.SubGroups) == 0 {
-		return true, 0
+		return true, 0, nil
 	}
 
 	isOr := strings.ToUpper(group.LogicalOperator) == "OR"
 	totalScore := 0.0
 	anyMatched := false
 	allMatched := true
+	var matchedRules []string
 
 	for _, cond := range group.Conditions {
-		m, s := evaluateCondition(cond, req, parsedBody, query)
+		m, s, ruleDesc := evaluateCondition(cond, req, parsedBody, query)
 		if m {
 			anyMatched = true
 			totalScore += s
+			if ruleDesc != "" {
+				matchedRules = append(matchedRules, ruleDesc)
+			}
 		} else {
 			allMatched = false
 			if !isOr && cond.Required {
-				return false, 0
+				return false, 0, nil
 			}
 		}
 	}
 
 	for _, sub := range group.SubGroups {
-		m, s := evaluateRuleGroup(sub, req, parsedBody, query)
+		m, s, subRules := evaluateRuleGroup(sub, req, parsedBody, query)
 		if m {
 			anyMatched = true
 			totalScore += s
+			matchedRules = append(matchedRules, subRules...)
 		} else {
 			allMatched = false
 		}
 	}
 
 	if isOr {
-		return anyMatched, totalScore
+		if anyMatched {
+			return true, totalScore, matchedRules
+		}
+		return false, 0, nil
 	}
-	return allMatched, totalScore
+	if allMatched {
+		return true, totalScore, matchedRules
+	}
+	return false, 0, nil
 }
 
-func evaluateCondition(cond cache.MatchingCondition, req *normalize.ProxyRequest, parsedBody map[string]any, query url.Values) (bool, float64) {
+func evaluateCondition(cond cache.MatchingCondition, req *normalize.ProxyRequest, parsedBody map[string]any, query url.Values) (bool, float64, string) {
 	var actualStr string
 	var found bool
 
@@ -319,13 +374,15 @@ func evaluateCondition(cond cache.MatchingCondition, req *normalize.ProxyRequest
 	}
 
 	score := 0.0
+	ruleDesc := ""
 	if matched {
 		score = cond.Weight
 		if score <= 0 {
 			score = 10.0
 		}
+		ruleDesc = fmt.Sprintf("%s %s %q", cond.Field, op, cond.ExpectedValue)
 	}
-	return matched, score
+	return matched, score, ruleDesc
 }
 
 func extractJSONField(data any, path string) (any, bool) {

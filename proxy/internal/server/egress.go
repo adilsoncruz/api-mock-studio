@@ -94,22 +94,31 @@ func (s *EgressServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 
 		// Record telemetry
 		if s.recorder != nil {
+			diag := match.DiagnosticSummary
+			if diag == "" {
+				diag = "Mock interceptado e resolvido pelo Mock Proxy (Egress)."
+			}
 			s.recorder.Record(recorder.TelemetryEvent{
-				TraceID:           pReq.TraceID,
-				ExecutionID:       pReq.TraceID,
-				ScenarioID:        pReq.ScenarioID,
-				ExecutionMode:     "MOCKED",
-				Method:            pReq.Method,
-				Host:              pReq.Host,
-				Endpoint:          pReq.Path,
-				HttpStatus:        match.Response.StatusCode,
-				DurationMs:        time.Since(start).Milliseconds(),
-				SelectedMockId:    match.MockID,
-				ParentEndpoint:    parentEp,
-				OriginApiId:       originApi,
-				RequestBody:       string(pReq.Body),
-				ResponseBody:      string(match.Response.Body),
-				DiagnosticSummary: "Mock interceptado e resolvido pelo Mock Proxy.",
+				TraceID:             pReq.TraceID,
+				ExecutionID:         pReq.TraceID,
+				ScenarioID:          pReq.ScenarioID,
+				ExecutionMode:       "MOCKED",
+				Method:              pReq.Method,
+				Host:                pReq.Host,
+				Endpoint:            pReq.Path,
+				HttpStatus:          match.Response.StatusCode,
+				DurationMs:          time.Since(start).Milliseconds(),
+				SelectedMockId:      match.MockID,
+				SelectedMockName:    match.MockName,
+				MatchingResult:      "MATCHED",
+				ResolutionStrategy:  match.ResolutionStrategy,
+				Score:               match.Score,
+				EvaluatedRulesCount: len(match.MatchedRules),
+				ParentEndpoint:      parentEp,
+				OriginApiId:         originApi,
+				RequestBody:         string(pReq.Body),
+				ResponseBody:        string(match.Response.Body),
+				DiagnosticSummary:   diag,
 			})
 		}
 		return

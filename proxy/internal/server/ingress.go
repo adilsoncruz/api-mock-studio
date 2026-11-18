@@ -81,19 +81,29 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		response.WriteMockResponse(r.Context(), w, match.Response)
 
 		if s.recorder != nil {
+			diag := match.DiagnosticSummary
+			if diag == "" {
+				diag = "Mock de entrada resolvido pelo Mock Proxy (Ingress)."
+			}
 			s.recorder.Record(recorder.TelemetryEvent{
-				TraceID:           pReq.TraceID,
-				ExecutionID:       pReq.TraceID,
-				ScenarioID:        pReq.ScenarioID,
-				ExecutionMode:     "MOCKED",
-				Method:            pReq.Method,
-				Endpoint:          pReq.Path,
-				HttpStatus:        match.Response.StatusCode,
-				DurationMs:        time.Since(start).Milliseconds(),
-				SelectedMockId:    match.MockID,
-				RequestBody:       string(pReq.Body),
-				ResponseBody:      string(match.Response.Body),
-				DiagnosticSummary: "Mock de entrada resolvido pelo Mock Proxy (Ingress).",
+				TraceID:             pReq.TraceID,
+				ExecutionID:         pReq.TraceID,
+				ScenarioID:          pReq.ScenarioID,
+				ExecutionMode:       "MOCKED",
+				Method:              pReq.Method,
+				Host:                r.Host,
+				Endpoint:            pReq.Path,
+				HttpStatus:          match.Response.StatusCode,
+				DurationMs:          time.Since(start).Milliseconds(),
+				SelectedMockId:      match.MockID,
+				SelectedMockName:    match.MockName,
+				MatchingResult:      "MATCHED",
+				ResolutionStrategy:  match.ResolutionStrategy,
+				Score:               match.Score,
+				EvaluatedRulesCount: len(match.MatchedRules),
+				RequestBody:         string(pReq.Body),
+				ResponseBody:        string(match.Response.Body),
+				DiagnosticSummary:   diag,
 			})
 		}
 		return
