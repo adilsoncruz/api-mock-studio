@@ -920,6 +920,24 @@ func (s *Server) handleRecordTelemetry(w http.ResponseWriter, r *http.Request) {
 			item.DiagnosticSummary = "Mock resolvido pela API de Mock."
 		}
 	}
+	if item.Scheme == "" {
+		if proto := item.RequestHeaders["X-Forwarded-Proto"]; proto != "" {
+			item.Scheme = strings.ToLower(proto)
+		} else if proto := item.RequestHeaders["x-forwarded-proto"]; proto != "" {
+			item.Scheme = strings.ToLower(proto)
+		} else if strings.Contains(item.Host, ":443") || strings.HasPrefix(item.Endpoint, "https://") {
+			item.Scheme = "https"
+		} else {
+			item.Scheme = "http"
+		}
+	}
+	if item.Protocol == "" {
+		if item.Scheme == "https" {
+			item.Protocol = "HTTP/2"
+		} else {
+			item.Protocol = "HTTP/1.1"
+		}
+	}
 	if item.SelectedMockId != "" && item.SelectedMockName == "" {
 		if m, err := s.store.GetMock(r.Context(), item.SelectedMockId); err == nil && m.Name != "" {
 			item.SelectedMockName = m.Name

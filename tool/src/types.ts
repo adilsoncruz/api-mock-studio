@@ -317,6 +317,8 @@ export interface StudioRequestHistoryItem {
   originApiId?: string;
   parentEndpoint?: string;
   host?: string;
+  scheme?: string;
+  protocol?: string;
   targetApiId: string;
   method: HttpMethod;
   endpoint: string;

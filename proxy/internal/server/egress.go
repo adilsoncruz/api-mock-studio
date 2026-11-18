@@ -5,6 +5,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -87,9 +88,26 @@ func (s *EgressServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 	parentEp := r.Header.Get("X-Parent-Endpoint")
 	originApi := r.Header.Get("X-Origin-Api")
 
+	// Extract incoming headers, scheme, and protocol
+	reqHeaders := make(map[string]string)
+	for k, vals := range r.Header {
+		if len(vals) > 0 {
+			reqHeaders[k] = strings.Join(vals, ", ")
+		}
+	}
+	scheme := pReq.Scheme
+	if scheme == "" {
+		if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+			scheme = "https"
+		} else {
+			scheme = "http"
+		}
+	}
+	proto := r.Proto
+
 	if match != nil && match.Matched {
-		log.Printf("[Egress] Mock resolved: %s (scenario: %s, trace: %s, scheme: %s, method: %s, host: %s, path: %s)",
-			match.MockID, pReq.ScenarioID, pReq.TraceID, pReq.Scheme, pReq.Method, pReq.Host, pReq.Path)
+		log.Printf("[Egress] Mock resolved: %s (scenario: %s, trace: %s, scheme: %s, proto: %s, method: %s, host: %s, path: %s)",
+			match.MockID, pReq.ScenarioID, pReq.TraceID, scheme, proto, pReq.Method, pReq.Host, pReq.Path)
 		response.WriteMockResponse(r.Context(), w, match.Response)
 
 		// Record telemetry
@@ -104,6 +122,8 @@ func (s *EgressServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 				ScenarioID:          pReq.ScenarioID,
 				ExecutionMode:       "MOCKED",
 				Method:              pReq.Method,
+				Scheme:              scheme,
+				Protocol:            proto,
 				Host:                pReq.Host,
 				Endpoint:            pReq.Path,
 				HttpStatus:          match.Response.StatusCode,
@@ -116,6 +136,7 @@ func (s *EgressServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 				EvaluatedRulesCount: len(match.MatchedRules),
 				ParentEndpoint:      parentEp,
 				OriginApiId:         originApi,
+				RequestHeaders:      reqHeaders,
 				RequestBody:         string(pReq.Body),
 				ResponseBody:        string(match.Response.Body),
 				DiagnosticSummary:   diag,
@@ -135,12 +156,15 @@ func (s *EgressServer) handleRequest(w http.ResponseWriter, r *http.Request) {
 			ScenarioID:        pReq.ScenarioID,
 			ExecutionMode:     "REAL_CALL",
 			Method:            pReq.Method,
+			Scheme:            scheme,
+			Protocol:          proto,
 			Host:              pReq.Host,
 			Endpoint:          pReq.Path,
 			HttpStatus:        statusCode,
 			DurationMs:        time.Since(start).Milliseconds(),
 			ParentEndpoint:    parentEp,
 			OriginApiId:       originApi,
+			RequestHeaders:    reqHeaders,
 			RequestBody:       string(pReq.Body),
 			ResponseBody:      respBody,
 			DiagnosticSummary: "Chamada real encaminhada pelo Mock Proxy com sucesso.",

@@ -166,6 +166,8 @@ type StudioRequestHistoryItem struct {
 	OriginApiId           string            `bson:"originApiId,omitempty" json:"originApiId,omitempty"`
 	ParentEndpoint        string            `bson:"parentEndpoint,omitempty" json:"parentEndpoint,omitempty"`
 	Host                  string            `bson:"host,omitempty" json:"host,omitempty"`
+	Scheme                string            `bson:"scheme,omitempty" json:"scheme,omitempty"`
+	Protocol              string            `bson:"protocol,omitempty" json:"protocol,omitempty"`
 	TargetApiId           string            `bson:"targetApiId" json:"targetApiId"`
 	Method                string            `bson:"method" json:"method"`
 	Endpoint              string            `bson:"endpoint" json:"endpoint"`

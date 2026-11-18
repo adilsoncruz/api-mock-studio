@@ -3,6 +3,7 @@ package server
 import (
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/org/scenario-mock-platform/proxy/internal/context"
@@ -76,8 +77,21 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[Ingress] Match error: %v", err)
 	}
 
+	// Extract incoming headers, scheme, and protocol
+	reqHeaders := make(map[string]string)
+	for k, vals := range r.Header {
+		if len(vals) > 0 {
+			reqHeaders[k] = strings.Join(vals, ", ")
+		}
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	proto := r.Proto
+
 	if match != nil && match.Matched {
-		log.Printf("[Ingress] Mock resolved: %s (trace: %s, status %d)", match.MockID, pReq.TraceID, match.Response.StatusCode)
+		log.Printf("[Ingress] Mock resolved: %s (trace: %s, scheme: %s, proto: %s, status %d)", match.MockID, pReq.TraceID, scheme, proto, match.Response.StatusCode)
 		response.WriteMockResponse(r.Context(), w, match.Response)
 
 		if s.recorder != nil {
@@ -91,6 +105,8 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				ScenarioID:          pReq.ScenarioID,
 				ExecutionMode:       "MOCKED",
 				Method:              pReq.Method,
+				Scheme:              scheme,
+				Protocol:            proto,
 				Host:                r.Host,
 				Endpoint:            pReq.Path,
 				HttpStatus:          match.Response.StatusCode,
@@ -101,6 +117,7 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				ResolutionStrategy:  match.ResolutionStrategy,
 				Score:               match.Score,
 				EvaluatedRulesCount: len(match.MatchedRules),
+				RequestHeaders:      reqHeaders,
 				RequestBody:         string(pReq.Body),
 				ResponseBody:        string(match.Response.Body),
 				DiagnosticSummary:   diag,
@@ -120,10 +137,13 @@ func (s *IngressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			ScenarioID:        pReq.ScenarioID,
 			ExecutionMode:     "REAL_CALL",
 			Method:            pReq.Method,
+			Scheme:            scheme,
+			Protocol:          proto,
 			Host:              r.Host,
 			Endpoint:          pReq.Path,
 			HttpStatus:        rec.statusCode,
 			DurationMs:        time.Since(start).Milliseconds(),
+			RequestHeaders:    reqHeaders,
 			RequestBody:       string(pReq.Body),
 			DiagnosticSummary: "Chamada real de entrada encaminhada para upstream.",
 		})

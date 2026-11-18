@@ -16,8 +16,12 @@ import {
   Globe,
   History,
   Layers,
+  Lock,
+  Maximize2,
+  Minimize2,
   Search,
   SlidersHorizontal,
+  Unlock,
   X,
 } from 'lucide-react';
 import type {
@@ -97,6 +101,65 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
   const [bodyOpen, setBodyOpen] = useState(true);
   const [copiedEndpoint, setCopiedEndpoint] = useState(false);
   const [copiedTraceId, setCopiedTraceId] = useState<string | null>(null);
+  const [isPanelExpanded, setIsPanelExpanded] = useState(false);
+
+  // Close slide-over on ESC key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedItemId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const getEffectiveScheme = (item: StudioRequestHistoryItem): 'https' | 'http' => {
+    if (item.scheme) return item.scheme.toLowerCase() === 'https' ? 'https' : 'http';
+    const protoHeader =
+      item.requestHeaders?.['x-forwarded-proto'] ||
+      item.requestHeaders?.['X-Forwarded-Proto'];
+    if (protoHeader?.toLowerCase() === 'https') return 'https';
+    if (item.host?.includes(':443') || item.endpoint?.startsWith('https://')) return 'https';
+    return 'http';
+  };
+
+  const getEffectiveProtocol = (item: StudioRequestHistoryItem): string => {
+    if (item.protocol) return item.protocol;
+    const scheme = getEffectiveScheme(item);
+    return scheme === 'https' ? 'HTTP/2' : 'HTTP/1.1';
+  };
+
+  const getFullUrl = (item: StudioRequestHistoryItem): string => {
+    const scheme = getEffectiveScheme(item);
+    const host = getEffectiveHost(item);
+    const ep = item.endpoint.startsWith('/') ? item.endpoint : `/${item.endpoint}`;
+    return `${scheme}://${host}${ep}`;
+  };
+
+  const ProtocolBadge: React.FC<{ item: StudioRequestHistoryItem; showProto?: boolean }> = ({
+    item,
+    showProto = false,
+  }) => {
+    const scheme = getEffectiveScheme(item);
+    const proto = getEffectiveProtocol(item);
+    const isHttps = scheme === 'https';
+
+    return (
+      <span
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold tracking-tight shrink-0 ${
+          isHttps
+            ? 'bg-[#064E3B] text-[#34D399] border border-[#059669]/60 shadow-xs shadow-[#059669]/20'
+            : 'bg-[#1E293B] text-[#94A3B8] border border-[#334155]/60'
+        }`}
+        title={`Protocolo: ${isHttps ? 'HTTPS Seguro (TLS)' : 'HTTP Padrão'} • ${proto}`}
+      >
+        {isHttps ? <Lock className="w-2.5 h-2.5 text-[#34D399]" /> : <Unlock className="w-2.5 h-2.5 text-[#94A3B8]" />}
+        <span>{isHttps ? 'HTTPS' : 'HTTP'}</span>
+        {showProto && <span className="opacity-75 font-mono text-[9px]">({proto})</span>}
+      </span>
+    );
+  };
 
   // Reset page to 1 whenever any filter or view mode changes
   useEffect(() => {
@@ -468,15 +531,11 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
         </div>
       </div>
 
-      {/* Main Layout: List/Cards (12 cols when detail is closed, 8 cols when opened) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      {/* Main Layout: List/Cards (Always full 100% width, no horizontal squeeze) */}
+      <div className="w-full">
         {/* VIEW 1: TRACES GROUPED VIEW */}
         {viewMode === 'traces' ? (
-          <div
-            className={`${
-              isDetailOpen ? 'lg:col-span-8' : 'lg:col-span-12'
-            } space-y-3 min-h-[550px] transition-all`}
-          >
+          <div className="space-y-3 min-h-[550px]">
             {traceSessions.length === 0 ? (
               <div className="rounded-[12px] bg-[#11161F] border border-[#202937] p-12 text-center text-xs text-[#8E9BAE] space-y-2">
                 <GitBranch className="w-10 h-10 text-[#FF7A00]/40 mx-auto" />
@@ -642,6 +701,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                                 )}
 
                                 <HttpMethodBadge method={step.method} />
+                                <ProtocolBadge item={step} />
 
                                 {getEffectiveHost(step) && (
                                   <span className="text-[#9BA6B5] text-[11px] font-mono font-normal bg-[#18212F] px-1.5 py-0.5 rounded border border-[#26354A]">
@@ -795,11 +855,7 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
           </div>
         ) : (
           /* VIEW 2: FLAT TABLE VIEW */
-          <div
-            className={`${
-              isDetailOpen ? 'lg:col-span-8' : 'lg:col-span-12'
-            } rounded-[12px] bg-[#11161F] border border-[#202937] overflow-hidden flex flex-col justify-between min-h-[550px] transition-all`}
-          >
+          <div className="rounded-[12px] bg-[#11161F] border border-[#202937] overflow-hidden flex flex-col justify-between min-h-[550px] transition-all">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -896,7 +952,10 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                           </div>
                         </td>
                         <td className="py-3 px-2">
-                          <HttpMethodBadge method={item.method} />
+                          <div className="flex items-center gap-1.5">
+                            <HttpMethodBadge method={item.method} />
+                            <ProtocolBadge item={item} />
+                          </div>
                         </td>
                         <td className="py-3 px-2 text-white font-medium truncate max-w-[240px] font-mono text-[11px]">
                           <div className="flex items-center gap-1.5">
@@ -1036,510 +1095,601 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
             </div>
           </div>
         )}
+      </div>
 
-        {/* Right Details Panel (4 cols) - ONLY DISPLAYED WHEN CLICKED */}
-        {activeRecord && (
-          <div className="lg:col-span-4 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3.5 sticky top-4 shadow-xl">
-            {/* Header with Close 'X' Button */}
-            <div className="flex items-center justify-between gap-2 border-b border-[#1E2734] pb-3">
-              <div className="flex items-center gap-2">
-                <FileCode2 className="w-4 h-4 text-[#FF7A00] shrink-0" />
-                <h2 className="text-[15px] font-bold text-white">
-                  Detalhes da requisição
-                </h2>
-                <HttpStatusBadge status={activeRecord.httpStatus} withLabel />
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedItemId(null)}
-                className="p-1 rounded-lg bg-[#1B2331] hover:bg-[#253042] text-[#8E9BAE] hover:text-white transition-colors cursor-pointer"
-                title="Fechar detalhes"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {/* Slide-over Detail Panel (Dedicated, readable inspection drawer) */}
+      {activeRecord && (
+        <div className="fixed inset-0 z-50 overflow-hidden">
+          {/* Dark Backdrop Overlay */}
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity cursor-pointer"
+            onClick={() => setSelectedItemId(null)}
+          />
 
-            {/* Trace ID Banner */}
-            {(activeRecord.traceId || activeRecord.executionId) && (
-              <div className="px-3 py-2 rounded-lg bg-[#181F2B] border border-[#2B374B] flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <GitBranch className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+          {/* Slide-over Container */}
+          <div className="fixed inset-y-0 right-0 max-w-full flex pl-6 sm:pl-10">
+            <div
+              className={`w-screen ${
+                isPanelExpanded ? 'max-w-4xl' : 'max-w-2xl lg:max-w-[760px]'
+              } bg-[#10141D] border-l border-[#242E3D] shadow-2xl flex flex-col transition-all duration-200 ease-out`}
+            >
+              {/* Header */}
+              <div className="px-5 py-4 border-b border-[#1E2734] bg-[#141A24] flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileCode2 className="w-5 h-5 text-[#FF7A00] shrink-0" />
                   <div className="min-w-0">
-                    <span className="text-[10px] text-[#9BA6B5] block uppercase font-bold tracking-wider">
-                      Trace de Execução
-                    </span>
-                    <span className="text-xs font-mono font-bold text-white truncate block">
-                      {activeRecord.traceId || activeRecord.executionId}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleCopyTraceId(activeRecord.traceId || activeRecord.executionId || '')
-                    }
-                    className="p-1 rounded bg-[#202938] hover:bg-[#2B374B] border border-[#374151] text-[#9BA6B5] hover:text-white"
-                    title="Copiar Trace ID"
-                  >
-                    {copiedTraceId === (activeRecord.traceId || activeRecord.executionId) ? (
-                      <Check className="w-3 h-3 text-[#22C55E]" />
-                    ) : (
-                      <Copy className="w-3 h-3" />
-                    )}
-                  </button>
-                  {viewMode === 'flat' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTraceIdFilter(activeRecord.traceId || activeRecord.executionId || '');
-                        setViewMode('traces');
-                      }}
-                      className="text-[10px] px-2 py-1 rounded bg-[#FF7A00]/20 text-[#FF850A] hover:bg-[#FF7A00]/30 font-semibold"
-                    >
-                      Ver fluxo
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Method + Endpoint Box */}
-            <div className="px-3 py-2 rounded-[8px] bg-[#151B26] border border-[#222C3B] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <HttpMethodBadge method={activeRecord.method} />
-                <div className="min-w-0 truncate font-mono text-[12px]">
-                  {getEffectiveHost(activeRecord) && (
-                    <span className="text-[#9BA6B5] text-[11px] mr-1.5 font-normal bg-[#1B2433] px-1.5 py-0.5 rounded border border-[#2B3B54]">
-                      {getEffectiveHost(activeRecord)}
-                    </span>
-                  )}
-                  <span className="text-[13px] font-semibold text-white truncate">
-                    {activeRecord.endpoint}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleCopyEndpoint(activeRecord.endpoint)}
-                className="p-1 rounded bg-[#1C2432] hover:bg-[#253042] border border-[#2B3648] text-[#9BA6B5] hover:text-white cursor-pointer shrink-0"
-                title="Copiar endpoint"
-              >
-                {copiedEndpoint ? (
-                  <Check className="w-3.5 h-3.5 text-[#22C55E]" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-
-            {/* Resolution Origin Alert Banner */}
-            {activeRecord.executionMode === 'MOCKED' ||
-            activeRecord.matchingResult === 'MATCHED' ||
-            Boolean(activeRecord.selectedMockId) ? (
-              <div className="p-3 rounded-[8px] bg-[#052E16] border border-[#22C55E]/50 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
-                  <span className="text-xs font-bold text-[#4ADE80]">MOCK INTERCEPTADO</span>
-                </div>
-                <span className="font-mono text-[11px] font-bold text-white bg-[#143D28] px-2 py-0.5 rounded border border-[#22C55E]/30">
-                  {activeRecord.selectedMockId || 'Mock Ativo'}
-                </span>
-              </div>
-            ) : (
-              <div className="p-3 rounded-[8px] bg-[#172554] border border-[#3B82F6]/50 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#60A5FA]" />
-                  <span className="text-xs font-bold text-[#93C5FD]">CHAMADA REAL (PASSTHROUGH)</span>
-                </div>
-                <span className="text-[11px] text-[#93C5FD] font-mono font-medium">
-                  Host: {getEffectiveHost(activeRecord)}
-                </span>
-              </div>
-            )}
-
-            {/* Metadata Box (2 columns) */}
-            <div className="p-3.5 rounded-[10px] bg-[#151B26] border border-[#222C3B] space-y-2 text-[12px]">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="truncate">
-                  <span className="text-[#9BA6B5]">Projeto: </span>
-                  <span className="font-semibold text-white">
-                    {projects.find((p) => p.id === activeRecord.projectId)?.name ||
-                      activeRecord.projectId ||
-                      'Padrão'}
-                  </span>
-                </div>
-                <div className="truncate">
-                  <span className="text-[#9BA6B5]">Data e hora: </span>
-                  <span className="font-semibold text-white tabular-nums">
-                    {activeRecord.formattedTimestamp ||
-                      new Date(activeRecord.timestamp).toLocaleString('pt-BR')}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="truncate">
-                  <span className="text-[#9BA6B5]">Cenário: </span>
-                  <span className="font-semibold text-white">
-                    {activeRecord.scenarioId}
-                  </span>
-                </div>
-                <div className="truncate">
-                  <span className="text-[#9BA6B5]">Host: </span>
-                  <span className="font-semibold text-[#60A5FA] font-mono">
-                    {getEffectiveHost(activeRecord)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="truncate">
-                  <span className="text-[#9BA6B5]">Target API ID: </span>
-                  <span className="font-semibold text-[#FFB366] font-mono">
-                    {activeRecord.targetApiId || 'N/A'}
-                  </span>
-                </div>
-                <div className="truncate">
-                  <span className="text-[#9BA6B5]">Tamanho da resposta: </span>
-                  <span className="font-semibold text-white tabular-nums">
-                    {activeRecord.responseSizeBytes} bytes
-                  </span>
-                </div>
-              </div>
-
-              {(activeRecord.originApiId === 'api_pagamento' ||
-                activeRecord.endpoint === '/v1/adquirente/autorizar') && (
-                <div className="px-2.5 py-1.5 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 flex items-center justify-between text-[11px] text-[#FBBF24]">
-                  <div className="flex items-center gap-1.5">
-                    <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00]" />
-                    <span className="font-semibold">Sub-request Downstream (Nível 2)</span>
-                  </div>
-                  <span className="font-mono text-[10px] text-[#C4CDD8]">
-                    Origem: {activeRecord.originApiId || 'checkout.empresa.interno'}
-                  </span>
-                </div>
-              )}
-
-              <div className="pt-2 border-t border-[#222C3B] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 truncate">
-                  <span className="text-[#9BA6B5]">Mock:</span>
-                  <Box className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
-                  <span className="font-bold text-white truncate">
-                    {activeRecord.selectedMockName ||
-                      activeRecord.selectedMockId ||
-                      (activeRecord.executionMode === 'REAL_CALL'
-                        ? 'Sem Mock (Chamada Real)'
-                        : 'Mock Padrão')}
-                  </span>
-                </div>
-                {activeRecord.executionMode === 'REAL_CALL' ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
-                    <Globe className="w-3 h-3 text-[#60A5FA]" />
-                    CHAMADA REAL
-                  </span>
-                ) : isDynamicParameterMatch(activeRecord) ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#022c22] text-[#34d399] border border-[#10b981]/50 whitespace-nowrap shadow-sm shadow-[#10b981]/20">
-                    <SlidersHorizontal className="w-3 h-3 text-[#34d399]" />
-                    MATCH POR PARÂMETROS ({activeRecord.score ?? 30} pts)
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1e1b4b] text-[#a5b4fc] border border-[#6366f1]/40 whitespace-nowrap">
-                    <CheckCircle2 className="w-3 h-3 text-[#818cf8]" />
-                    MOCK PADRÃO (0 pts)
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* 3 Sub-Tabs: Requisição | Resposta | Matching */}
-            <div className="flex items-center gap-1 border-b border-[#1E2734]">
-              <button
-                type="button"
-                onClick={() => setActiveDetailTab('request')}
-                className={`px-3.5 py-2 text-[12px] font-medium relative transition-colors cursor-pointer ${
-                  activeDetailTab === 'request'
-                    ? 'text-white bg-gradient-to-t from-[#FF7A00]/20 to-transparent rounded-t-[6px]'
-                    : 'text-[#9BA6B5] hover:text-white'
-                }`}
-              >
-                <span>Requisição</span>
-                {activeDetailTab === 'request' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF7A00]" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveDetailTab('response')}
-                className={`px-3.5 py-2 text-[12px] font-medium relative transition-colors cursor-pointer ${
-                  activeDetailTab === 'response'
-                    ? 'text-white bg-gradient-to-t from-[#FF7A00]/20 to-transparent rounded-t-[6px]'
-                    : 'text-[#9BA6B5] hover:text-white'
-                }`}
-              >
-                <span>Resposta</span>
-                {activeDetailTab === 'response' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF7A00]" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveDetailTab('matching')}
-                className={`px-3.5 py-2 text-[12px] font-medium relative transition-colors cursor-pointer ${
-                  activeDetailTab === 'matching'
-                    ? 'text-white bg-gradient-to-t from-[#FF7A00]/20 to-transparent rounded-t-[6px]'
-                    : 'text-[#9BA6B5] hover:text-white'
-                }`}
-              >
-                <span>Matching</span>
-                {activeDetailTab === 'matching' && (
-                  <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF7A00]" />
-                )}
-              </button>
-            </div>
-
-            {/* SUB-TAB 1: REQUISIÇÃO */}
-            {activeDetailTab === 'request' && (
-              <div className="space-y-3">
-                {/* Collapsible Headers */}
-                <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setHeadersOpen((v) => !v)}
-                    className="w-full px-3 py-2 flex items-center gap-2 text-[12px] font-semibold text-white hover:bg-[#19202D] cursor-pointer"
-                  >
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-[#9BA6B5] transition-transform ${
-                        headersOpen ? '' : '-rotate-90'
-                      }`}
-                    />
-                    <span>
-                      Headers ({Object.keys(activeRecord.requestHeaders || {}).length})
-                    </span>
-                  </button>
-
-                  {headersOpen && (
-                    <div className="px-3 pb-2.5 pt-1 border-t border-[#1E2736] divide-y divide-[#1E2736] text-[12px]">
-                      {Object.entries(activeRecord.requestHeaders || {}).map(([k, v]) => (
-                        <div
-                          key={k}
-                          className="py-1.5 grid grid-cols-12 gap-2 items-center"
-                        >
-                          <span className="col-span-5 text-[#9BA6B5] truncate font-mono text-[11px]">
-                            {k}
-                          </span>
-                          <span className="col-span-7 text-white font-medium truncate font-mono text-[11px]">
-                            {v}
-                          </span>
-                        </div>
-                      ))}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-[16px] font-bold text-white tracking-tight">
+                        Detalhes da requisição
+                      </h2>
+                      <HttpStatusBadge status={activeRecord.httpStatus} withLabel />
+                      <ProtocolBadge item={activeRecord} showProto />
                     </div>
-                  )}
-                </div>
-
-                {/* Collapsible Body (JSON) */}
-                <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setBodyOpen((v) => !v)}
-                    className="w-full px-3 py-2 flex items-center gap-2 text-[12px] font-semibold text-white hover:bg-[#19202D] cursor-pointer"
-                  >
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-[#9BA6B5] transition-transform ${
-                        bodyOpen ? '' : '-rotate-90'
-                      }`}
-                    />
-                    <span>Body (JSON)</span>
-                  </button>
-
-                  {bodyOpen && (
-                    <div className="border-t border-[#1E2736] bg-[#0E131B] p-3 flex font-mono text-[12px] leading-relaxed">
-                      <div className="pr-3 select-none text-right text-[#5E6B7E] border-r border-[#1E2736]">
-                        {requestBodyLines.map((_, idx) => (
-                          <div key={idx}>{idx + 1}</div>
-                        ))}
-                      </div>
-                      <pre className="flex-1 pl-3 text-[#F9A8D4] overflow-x-auto">
-                        {activeRecord.requestBody}
-                      </pre>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* SUB-TAB 2: RESPOSTA */}
-            {activeDetailTab === 'response' && (
-              <div className="space-y-3">
-                <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
-                  <div className="px-3 py-2 text-[12px] font-semibold text-white border-b border-[#1E2736]">
-                    Body da Resposta (JSON)
-                  </div>
-                  <div className="bg-[#0E131B] p-3 flex font-mono text-[12px] leading-relaxed">
-                    <div className="pr-3 select-none text-right text-[#5E6B7E] border-r border-[#1E2736]">
-                      {responseBodyLines.map((_, idx) => (
-                        <div key={idx}>{idx + 1}</div>
-                      ))}
-                    </div>
-                    <pre className="flex-1 pl-3 text-[#4ADE80] overflow-x-auto">
-                      {activeRecord.responseBody}
-                    </pre>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* SUB-TAB 3: MATCHING */}
-            {activeDetailTab === 'matching' && (
-              <div className="space-y-3.5">
-                {/* Match Strategy Card */}
-                <div
-                  className={`p-4 rounded-[10px] border space-y-3 text-[12px] ${
-                    isDynamicParameterMatch(activeRecord)
-                      ? 'bg-gradient-to-br from-[#022c22]/70 via-[#0d1f19] to-[#141A24] border-[#10b981]/40'
-                      : 'bg-[#141A24] border-[#222C3B]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 font-semibold text-white">
-                      {isDynamicParameterMatch(activeRecord) ? (
-                        <>
-                          <div className="p-1.5 rounded-lg bg-[#10b981]/20 text-[#34d399]">
-                            <SlidersHorizontal className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <span className="text-[13px] font-bold text-[#34d399]">
-                              Match Dinâmico por Parâmetros / Regras
-                            </span>
-                            <div className="text-[11px] font-normal text-[#9BA6B5]">
-                              Estratégia: {activeRecord.resolutionStrategy || 'DYNAMIC_RULES'}
-                            </div>
-                          </div>
-                        </>
-                      ) : activeRecord.executionMode === 'REAL_CALL' ? (
-                        <>
-                          <div className="p-1.5 rounded-lg bg-[#3B82F6]/20 text-[#60A5FA]">
-                            <Globe className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <span className="text-[13px] font-bold text-[#60A5FA]">
-                              Execução na API Real (Passthrough)
-                            </span>
-                            <div className="text-[11px] font-normal text-[#9BA6B5]">
-                              Integração configurada sem mock ativo neste cenário
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="p-1.5 rounded-lg bg-[#6366f1]/20 text-[#a5b4fc]">
-                            <CheckCircle2 className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <span className="text-[13px] font-bold text-[#a5b4fc]">
-                              Mock Padrão / Fallback
-                            </span>
-                            <div className="text-[11px] font-normal text-[#9BA6B5]">
-                              Nenhuma regra específica satisfeita; aplicado mock default
-                            </div>
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`px-2.5 py-1 rounded-full font-bold text-[11px] border ${
-                          isDynamicParameterMatch(activeRecord)
-                            ? 'bg-[#10b981]/20 text-[#34d399] border-[#10b981]/40 shadow-sm shadow-[#10b981]/20'
-                            : 'bg-[#1F2937] text-[#9BA6B5] border-[#374151]'
-                        }`}
-                      >
-                        Score: {activeRecord.score ?? (isDynamicParameterMatch(activeRecord) ? 30 : 0)} pts
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Mock Resolved Info */}
-                  <div className="p-3 rounded-lg bg-[#0E131B] border border-[#1E2736] space-y-1.5">
-                    <div className="text-[11px] text-[#9BA6B5]">Mock Selecionado para Resposta:</div>
-                    <div className="flex items-center gap-2">
-                      <Box className="w-4 h-4 text-[#FF7A00]" />
-                      <span className="font-mono text-[12px] font-bold text-[#FF850A]">
-                        {activeRecord.selectedMockName || activeRecord.selectedMockId || 'Mock Default'}
-                      </span>
-                      {activeRecord.selectedMockId && (
-                        <span className="text-[10px] text-[#64748B] font-mono">
-                          (ID: {activeRecord.selectedMockId})
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Diagnostics text */}
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-semibold text-[#D0D7E2]">
-                      Resumo da Decisão do Proxy:
-                    </div>
-                    <p className="text-[#C4CDD8] text-[12px] leading-relaxed bg-[#0E131B]/60 p-2.5 rounded border border-[#1E2736]">
-                      {activeRecord.diagnosticSummary || 'Nenhum detalhe adicional fornecido pelo proxy.'}
+                    <p className="text-[11px] text-[#8E9BAE] truncate font-mono mt-0.5">
+                      {getFullUrl(activeRecord)}
                     </p>
                   </div>
                 </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsPanelExpanded((v) => !v)}
+                    className="p-1.5 rounded-lg bg-[#1B2331] hover:bg-[#253042] text-[#8E9BAE] hover:text-white transition-colors cursor-pointer"
+                    title={isPanelExpanded ? 'Reduzir painel' : 'Expandir painel'}
+                  >
+                    {isPanelExpanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItemId(null)}
+                    className="p-1.5 rounded-lg bg-[#1B2331] hover:bg-[#253042] text-[#8E9BAE] hover:text-white transition-colors cursor-pointer"
+                    title="Fechar detalhes (Esc)"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
 
-                {/* Parameters Breakdown Card */}
-                <div className="p-3.5 rounded-[10px] bg-[#141A24] border border-[#222C3B] space-y-2.5 text-[12px]">
-                  <div className="flex items-center gap-2 font-semibold text-white">
-                    <FileCode2 className="w-4 h-4 text-[#FF7A00]" />
-                    <span>Parâmetros Recebidos na Requisição</span>
-                  </div>
-
-                  {activeRecord.requestBody ? (
-                    <div className="space-y-1">
-                      <div className="text-[11px] text-[#9BA6B5]">Payload / Body JSON:</div>
-                      <pre className="p-2.5 rounded bg-[#0E131B] border border-[#1E2736] font-mono text-[11px] text-[#E2E8F0] overflow-x-auto max-h-[160px]">
-                        {activeRecord.requestBody}
-                      </pre>
-                    </div>
-                  ) : null}
-
-                  {Object.keys(activeRecord.requestHeaders || {}).length > 0 && (
-                    <div className="space-y-1">
-                      <div className="text-[11px] text-[#9BA6B5]">Headers de Contexto:</div>
-                      <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
-                        {Object.entries(activeRecord.requestHeaders)
-                          .filter(([k]) => ['x-scenario-id', 'x-trace-id', 'content-type'].includes(k.toLowerCase()))
-                          .map(([k, v]) => (
-                            <div key={k} className="p-1.5 rounded bg-[#0E131B] border border-[#1E2736] truncate">
-                              <span className="text-[#8E9BAE]">{k}:</span>{' '}
-                              <span className="text-[#FBBF24]">{v}</span>
-                            </div>
-                          ))}
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                {/* Trace ID Banner */}
+                {(activeRecord.traceId || activeRecord.executionId) && (
+                  <div className="px-3.5 py-2.5 rounded-lg bg-[#141B26] border border-[#2B374B] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <GitBranch className="w-4 h-4 text-[#FF7A00] shrink-0" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] text-[#9BA6B5] block uppercase font-bold tracking-wider">
+                          Trace de Execução
+                        </span>
+                        <span className="text-xs font-mono font-bold text-white break-all">
+                          {activeRecord.traceId || activeRecord.executionId}
+                        </span>
                       </div>
                     </div>
-                  )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyTraceId(activeRecord.traceId || activeRecord.executionId || '')
+                        }
+                        className="px-2 py-1 rounded bg-[#1F2937] hover:bg-[#2B374B] border border-[#374151] text-[#9BA6B5] hover:text-white text-xs flex items-center gap-1 cursor-pointer"
+                        title="Copiar Trace ID"
+                      >
+                        {copiedTraceId === (activeRecord.traceId || activeRecord.executionId) ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#22C55E]" />
+                            <span className="text-[#22C55E]">Copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copiar</span>
+                          </>
+                        )}
+                      </button>
+                      {viewMode === 'flat' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTraceIdFilter(activeRecord.traceId || activeRecord.executionId || '');
+                            setViewMode('traces');
+                            setSelectedItemId(null);
+                          }}
+                          className="text-xs px-2.5 py-1 rounded bg-[#FF7A00]/20 text-[#FF850A] hover:bg-[#FF7A00]/30 font-semibold cursor-pointer"
+                        >
+                          Ver fluxo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Method + Protocol + Endpoint Full Box */}
+                <div className="px-3.5 py-2.5 rounded-[10px] bg-[#141B26] border border-[#222C3B] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                    <HttpMethodBadge method={activeRecord.method} />
+                    <ProtocolBadge item={activeRecord} />
+                    <div className="min-w-0 font-mono text-[13px] break-all">
+                      <span className="text-[#60A5FA] font-medium">{getEffectiveScheme(activeRecord)}://</span>
+                      <span className="text-[#93C5FD] font-semibold">{getEffectiveHost(activeRecord)}</span>
+                      <span className="text-white font-bold">{activeRecord.endpoint}</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyEndpoint(getFullUrl(activeRecord))}
+                    className="p-1.5 rounded bg-[#1C2432] hover:bg-[#253042] border border-[#2B3648] text-[#9BA6B5] hover:text-white cursor-pointer shrink-0"
+                    title="Copiar URL completa"
+                  >
+                    {copiedEndpoint ? (
+                      <Check className="w-4 h-4 text-[#22C55E]" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    onInspectInMatchInspector(
-                      activeRecord.scenarioId,
-                      activeRecord.integrationId
-                    )
-                  }
-                  className="w-full py-2.5 px-3 rounded-[8px] bg-gradient-to-r from-[#2B1D12] to-[#1E2738] hover:from-[#3D2818] hover:to-[#2A374F] border border-[#FF7A00]/40 text-[12px] font-medium text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md"
-                >
-                  <SlidersHorizontal className="w-4 h-4 text-[#FF7A00]" />
-                  <span>Abrir Regras no Match Inspector</span>
-                </button>
+                {/* Resolution Origin Alert Banner */}
+                {activeRecord.executionMode === 'MOCKED' ||
+                activeRecord.matchingResult === 'MATCHED' ||
+                Boolean(activeRecord.selectedMockId) ? (
+                  <div className="p-3.5 rounded-[10px] bg-[#052E16] border border-[#22C55E]/50 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#22C55E] shrink-0" />
+                      <span className="text-xs font-bold text-[#4ADE80]">MOCK INTERCEPTADO</span>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-white bg-[#143D28] px-2.5 py-1 rounded border border-[#22C55E]/30 break-all">
+                      {activeRecord.selectedMockName || activeRecord.selectedMockId || 'Mock Ativo'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-[10px] bg-[#172554] border border-[#3B82F6]/50 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Globe className="w-4 h-4 text-[#60A5FA] shrink-0" />
+                      <span className="text-xs font-bold text-[#93C5FD]">CHAMADA REAL (PASSTHROUGH)</span>
+                    </div>
+                    <span className="text-xs text-[#93C5FD] font-mono font-medium">
+                      Host: {getEffectiveHost(activeRecord)}
+                    </span>
+                  </div>
+                )}
+
+                {/* Informações Gerais & Metadados (Clean, Spacious Grid without truncation) */}
+                <div className="p-4 rounded-[10px] bg-[#141B26] border border-[#222C3B] space-y-3 text-[12px]">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#8E9BAE] border-b border-[#1E2734] pb-2">
+                    Informações Gerais
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Projeto</span>
+                      <span className="font-semibold text-white break-words">
+                        {projects.find((p) => p.id === activeRecord.projectId)?.name ||
+                          activeRecord.projectId ||
+                          'Padrão'}
+                      </span>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Cenário</span>
+                      <span className="font-semibold text-white break-all">
+                        {activeRecord.scenarioId}
+                      </span>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Data e hora</span>
+                      <span className="font-semibold text-white tabular-nums">
+                        {activeRecord.formattedTimestamp ||
+                          new Date(activeRecord.timestamp).toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Protocolo & Segurança</span>
+                      <div className="mt-1">
+                        <ProtocolBadge item={activeRecord} showProto />
+                      </div>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Host de Destino</span>
+                      <span className="font-semibold text-[#60A5FA] font-mono break-all">
+                        {getEffectiveHost(activeRecord)}
+                      </span>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Target API ID</span>
+                      <span className="font-semibold text-[#FFB366] font-mono">
+                        {activeRecord.targetApiId || 'N/A'}
+                      </span>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Tamanho da resposta</span>
+                      <span className="font-semibold text-white tabular-nums">
+                        {activeRecord.responseSizeBytes} bytes
+                      </span>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Duração / Latência</span>
+                      <span className="font-semibold text-white tabular-nums">
+                        {activeRecord.durationMs} ms
+                      </span>
+                    </div>
+
+                    <div className="bg-[#0E131B] p-2.5 rounded-lg border border-[#1E2736]">
+                      <span className="text-[#8E9BAE] text-[11px] block">Status HTTP</span>
+                      <div className="mt-1">
+                        <HttpStatusBadge status={activeRecord.httpStatus} withLabel />
+                      </div>
+                    </div>
+                  </div>
+
+                  {(activeRecord.originApiId === 'api_pagamento' ||
+                    activeRecord.endpoint === '/v1/adquirente/autorizar') && (
+                    <div className="px-3 py-2 rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/30 flex items-center justify-between text-[11px] text-[#FBBF24]">
+                      <div className="flex items-center gap-1.5">
+                        <CornerDownRight className="w-3.5 h-3.5 text-[#FF7A00]" />
+                        <span className="font-semibold">Sub-request Downstream (Nível 2)</span>
+                      </div>
+                      <span className="font-mono text-[10px] text-[#C4CDD8]">
+                        Origem: {activeRecord.originApiId || 'checkout.empresa.interno'}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Mock Rule info banner if mocked */}
+                  <div className="pt-2 border-t border-[#1E2736] flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[#8E9BAE]">Mock:</span>
+                      <Box className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                      <span className="font-bold text-white break-all">
+                        {activeRecord.selectedMockName ||
+                          activeRecord.selectedMockId ||
+                          (activeRecord.executionMode === 'REAL_CALL'
+                            ? 'Sem Mock (Chamada Real)'
+                            : 'Mock Padrão')}
+                      </span>
+                    </div>
+                    {activeRecord.executionMode === 'REAL_CALL' ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#172554] text-[#60A5FA] border border-[#3B82F6]/40 whitespace-nowrap">
+                        <Globe className="w-3 h-3 text-[#60A5FA]" />
+                        CHAMADA REAL
+                      </span>
+                    ) : isDynamicParameterMatch(activeRecord) ? (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-[#022c22] text-[#34d399] border border-[#10b981]/50 whitespace-nowrap shadow-sm shadow-[#10b981]/20">
+                        <SlidersHorizontal className="w-3 h-3 text-[#34d399]" />
+                        MATCH POR PARÂMETROS ({activeRecord.score ?? 30} pts)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#1e1b4b] text-[#a5b4fc] border border-[#6366f1]/40 whitespace-nowrap">
+                        <CheckCircle2 className="w-3 h-3 text-[#818cf8]" />
+                        MOCK PADRÃO (0 pts)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 3 Sub-Tabs: Requisição | Resposta | Matching */}
+                <div className="flex items-center gap-1 border-b border-[#1E2734]">
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab('request')}
+                    className={`px-4 py-2 text-[12px] font-semibold relative transition-colors cursor-pointer ${
+                      activeDetailTab === 'request'
+                        ? 'text-white bg-gradient-to-t from-[#FF7A00]/20 to-transparent rounded-t-[6px]'
+                        : 'text-[#9BA6B5] hover:text-white'
+                    }`}
+                  >
+                    <span>Requisição</span>
+                    {activeDetailTab === 'request' && (
+                      <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF7A00]" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab('response')}
+                    className={`px-4 py-2 text-[12px] font-semibold relative transition-colors cursor-pointer ${
+                      activeDetailTab === 'response'
+                        ? 'text-white bg-gradient-to-t from-[#FF7A00]/20 to-transparent rounded-t-[6px]'
+                        : 'text-[#9BA6B5] hover:text-white'
+                    }`}
+                  >
+                    <span>Resposta</span>
+                    {activeDetailTab === 'response' && (
+                      <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF7A00]" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab('matching')}
+                    className={`px-4 py-2 text-[12px] font-semibold relative transition-colors cursor-pointer ${
+                      activeDetailTab === 'matching'
+                        ? 'text-white bg-gradient-to-t from-[#FF7A00]/20 to-transparent rounded-t-[6px]'
+                        : 'text-[#9BA6B5] hover:text-white'
+                    }`}
+                  >
+                    <span>Matching & Decisão</span>
+                    {activeDetailTab === 'matching' && (
+                      <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#FF7A00]" />
+                    )}
+                  </button>
+                </div>
+
+                {/* SUB-TAB 1: REQUISIÇÃO */}
+                {activeDetailTab === 'request' && (
+                  <div className="space-y-3">
+                    {/* Collapsible Headers */}
+                    <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setHeadersOpen((v) => !v)}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-[#19202D] cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-[#9BA6B5] transition-transform ${
+                              headersOpen ? '' : '-rotate-90'
+                            }`}
+                          />
+                          <span>
+                            Headers da Requisição ({Object.keys(activeRecord.requestHeaders || {}).length})
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-normal text-[#8E9BAE]">
+                          {headersOpen ? 'Ocultar' : 'Expandir'}
+                        </span>
+                      </button>
+
+                      {headersOpen && (
+                        <div className="px-3.5 pb-3 pt-1 border-t border-[#1E2736] divide-y divide-[#1E2736] text-[12px]">
+                          {Object.keys(activeRecord.requestHeaders || {}).length === 0 ? (
+                            <p className="py-2 text-xs text-[#64748B] italic">Nenhum header registrado.</p>
+                          ) : (
+                            Object.entries(activeRecord.requestHeaders || {}).map(([k, v]) => (
+                              <div
+                                key={k}
+                                className="py-2 grid grid-cols-12 gap-3 items-start"
+                              >
+                                <span className="col-span-4 text-[#9BA6B5] font-mono text-[11px] break-all font-semibold">
+                                  {k}
+                                </span>
+                                <span className="col-span-8 text-white font-mono text-[11px] break-all bg-[#0E131B] p-1.5 rounded border border-[#1E2736]">
+                                  {v}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Collapsible Body (JSON) */}
+                    <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setBodyOpen((v) => !v)}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-[#19202D] cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-[#9BA6B5] transition-transform ${
+                              bodyOpen ? '' : '-rotate-90'
+                            }`}
+                          />
+                          <span>Corpo da Requisição (JSON / Payload)</span>
+                        </div>
+                        <span className="text-[11px] font-normal text-[#8E9BAE]">
+                          {bodyOpen ? 'Ocultar' : 'Expandir'}
+                        </span>
+                      </button>
+
+                      {bodyOpen && (
+                        <div className="border-t border-[#1E2736] bg-[#0E131B] p-3 flex font-mono text-[12px] leading-relaxed">
+                          {activeRecord.requestBody ? (
+                            <>
+                              <div className="pr-3 select-none text-right text-[#5E6B7E] border-r border-[#1E2736]">
+                                {requestBodyLines.map((_, idx) => (
+                                  <div key={idx}>{idx + 1}</div>
+                                ))}
+                              </div>
+                              <pre className="flex-1 pl-3 text-[#F9A8D4] overflow-x-auto">
+                                {activeRecord.requestBody}
+                              </pre>
+                            </>
+                          ) : (
+                            <span className="text-xs text-[#64748B] italic">Nenhum payload enviado (Corpo vazio).</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* SUB-TAB 2: RESPOSTA */}
+                {activeDetailTab === 'response' && (
+                  <div className="space-y-3">
+                    <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
+                      <div className="px-3.5 py-2.5 text-[12px] font-semibold text-white border-b border-[#1E2736] flex items-center justify-between">
+                        <span>Body da Resposta (JSON)</span>
+                        <HttpStatusBadge status={activeRecord.httpStatus} withLabel />
+                      </div>
+                      <div className="bg-[#0E131B] p-3 flex font-mono text-[12px] leading-relaxed">
+                        {activeRecord.responseBody ? (
+                          <>
+                            <div className="pr-3 select-none text-right text-[#5E6B7E] border-r border-[#1E2736]">
+                              {responseBodyLines.map((_, idx) => (
+                                <div key={idx}>{idx + 1}</div>
+                              ))}
+                            </div>
+                            <pre className="flex-1 pl-3 text-[#4ADE80] overflow-x-auto">
+                              {activeRecord.responseBody}
+                            </pre>
+                          </>
+                        ) : (
+                          <span className="text-xs text-[#64748B] italic">Corpo de resposta vazio (0 bytes).</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* SUB-TAB 3: MATCHING */}
+                {activeDetailTab === 'matching' && (
+                  <div className="space-y-3.5">
+                    {/* Match Strategy Card */}
+                    <div
+                      className={`p-4 rounded-[10px] border space-y-3 text-[12px] ${
+                        isDynamicParameterMatch(activeRecord)
+                          ? 'bg-gradient-to-br from-[#022c22]/70 via-[#0d1f19] to-[#141A24] border-[#10b981]/40'
+                          : 'bg-[#141A24] border-[#222C3B]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 font-semibold text-white">
+                          {isDynamicParameterMatch(activeRecord) ? (
+                            <>
+                              <div className="p-1.5 rounded-lg bg-[#10b981]/20 text-[#34d399]">
+                                <SlidersHorizontal className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <span className="text-[13px] font-bold text-[#34d399]">
+                                  Match Dinâmico por Parâmetros / Regras
+                                </span>
+                                <div className="text-[11px] font-normal text-[#9BA6B5]">
+                                  Estratégia: {activeRecord.resolutionStrategy || 'DYNAMIC_RULES'}
+                                </div>
+                              </div>
+                            </>
+                          ) : activeRecord.executionMode === 'REAL_CALL' ? (
+                            <>
+                              <div className="p-1.5 rounded-lg bg-[#3B82F6]/20 text-[#60A5FA]">
+                                <Globe className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <span className="text-[13px] font-bold text-[#60A5FA]">
+                                  Execução na API Real (Passthrough)
+                                </span>
+                                <div className="text-[11px] font-normal text-[#9BA6B5]">
+                                  Integração configurada sem mock ativo neste cenário
+                                </div>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="p-1.5 rounded-lg bg-[#6366f1]/20 text-[#a5b4fc]">
+                                <CheckCircle2 className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <span className="text-[13px] font-bold text-[#a5b4fc]">
+                                  Mock Padrão / Fallback
+                                </span>
+                                <div className="text-[11px] font-normal text-[#9BA6B5]">
+                                  Nenhuma regra específica satisfeita; aplicado mock default
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2.5 py-1 rounded-full font-bold text-[11px] border ${
+                              isDynamicParameterMatch(activeRecord)
+                                ? 'bg-[#10b981]/20 text-[#34d399] border-[#10b981]/40 shadow-sm shadow-[#10b981]/20'
+                                : 'bg-[#1F2937] text-[#9BA6B5] border-[#374151]'
+                            }`}
+                          >
+                            Score: {activeRecord.score ?? (isDynamicParameterMatch(activeRecord) ? 30 : 0)} pts
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Mock Resolved Info */}
+                      <div className="p-3 rounded-lg bg-[#0E131B] border border-[#1E2736] space-y-1.5">
+                        <div className="text-[11px] text-[#9BA6B5]">Mock Selecionado para Resposta:</div>
+                        <div className="flex items-center gap-2">
+                          <Box className="w-4 h-4 text-[#FF7A00]" />
+                          <span className="font-mono text-[12px] font-bold text-[#FF850A]">
+                            {activeRecord.selectedMockName || activeRecord.selectedMockId || 'Mock Default'}
+                          </span>
+                          {activeRecord.selectedMockId && (
+                            <span className="text-[10px] text-[#64748B] font-mono">
+                              (ID: {activeRecord.selectedMockId})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Diagnostics text */}
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-semibold text-[#D0D7E2]">
+                          Resumo da Decisão do Proxy:
+                        </div>
+                        <p className="text-[#C4CDD8] text-[12px] leading-relaxed bg-[#0E131B]/60 p-2.5 rounded border border-[#1E2736]">
+                          {activeRecord.diagnosticSummary || 'Nenhum detalhe adicional fornecido pelo proxy.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Parameters Breakdown Card */}
+                    <div className="p-3.5 rounded-[10px] bg-[#141A24] border border-[#222C3B] space-y-2.5 text-[12px]">
+                      <div className="flex items-center gap-2 font-semibold text-white">
+                        <FileCode2 className="w-4 h-4 text-[#FF7A00]" />
+                        <span>Parâmetros Recebidos na Requisição</span>
+                      </div>
+
+                      {activeRecord.requestBody ? (
+                        <div className="space-y-1">
+                          <div className="text-[11px] text-[#9BA6B5]">Payload / Body JSON:</div>
+                          <pre className="p-2.5 rounded bg-[#0E131B] border border-[#1E2736] font-mono text-[11px] text-[#E2E8F0] overflow-x-auto max-h-[160px]">
+                            {activeRecord.requestBody}
+                          </pre>
+                        </div>
+                      ) : null}
+
+                      {Object.keys(activeRecord.requestHeaders || {}).length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] text-[#9BA6B5]">Headers de Contexto:</div>
+                          <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+                            {Object.entries(activeRecord.requestHeaders)
+                              .filter(([k]) => ['x-scenario-id', 'x-trace-id', 'content-type'].includes(k.toLowerCase()))
+                              .map(([k, v]) => (
+                                <div key={k} className="p-1.5 rounded bg-[#0E131B] border border-[#1E2736] truncate">
+                                  <span className="text-[#8E9BAE]">{k}:</span>{' '}
+                                  <span className="text-[#FBBF24]">{v}</span>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedItemId(null);
+                        onInspectInMatchInspector(
+                          activeRecord.scenarioId,
+                          activeRecord.integrationId
+                        );
+                      }}
+                      className="w-full py-2.5 px-3 rounded-[8px] bg-gradient-to-r from-[#2B1D12] to-[#1E2738] hover:from-[#3D2818] hover:to-[#2A374F] border border-[#FF7A00]/40 text-[12px] font-medium text-white inline-flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-[#FF7A00]" />
+                      <span>Abrir Regras no Match Inspector</span>
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };
