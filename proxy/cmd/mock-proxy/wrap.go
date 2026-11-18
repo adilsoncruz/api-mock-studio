@@ -20,6 +20,7 @@ func runWrap(args []string) {
 	fs := flag.NewFlagSet("wrap", flag.ExitOnError)
 
 	portFlag := fs.String("port", "", "Public Ingress port to listen on (default from config or 8080)")
+	tlsPortFlag := fs.String("tls-port", "", "Public Ingress TLS/HTTPS port to listen on (default from config, TLS_PORT or 443)")
 	appPortFlag := fs.String("app-port", "", "Internal port for target application (default from config or 8081)")
 	egressPortFlag := fs.String("egress-port", "", "Port for outbound HTTP_PROXY (default from config or 8085)")
 	studioURLFlag := fs.String("studio-url", "", "Studio Control Plane URL (defaults to config, STUDIO_URL or http://localhost:3001)")
@@ -125,6 +126,17 @@ func runWrap(args []string) {
 		inPort = "8080"
 	}
 
+	tlsPort := *tlsPortFlag
+	if tlsPort == "" && cfg.Proxy.Listeners.Ingress.TLSAddress != "" {
+		tlsPort = cleanPort(cfg.Proxy.Listeners.Ingress.TLSAddress)
+	}
+	if tlsPort == "" && os.Getenv("TLS_PORT") != "" {
+		tlsPort = cleanPort(os.Getenv("TLS_PORT"))
+	}
+	if tlsPort == "" {
+		tlsPort = "443"
+	}
+
 	appPort := *appPortFlag
 	if appPort == "" && cfg.Proxy.Listeners.Ingress.Upstream != "" {
 		appPort = extractPortFromURL(cfg.Proxy.Listeners.Ingress.Upstream)
@@ -143,6 +155,8 @@ func runWrap(args []string) {
 
 	cfg.Proxy.Listeners.Ingress.Enabled = true
 	cfg.Proxy.Listeners.Ingress.Address = ":" + inPort
+	cfg.Proxy.Listeners.Ingress.TLSEnabled = true
+	cfg.Proxy.Listeners.Ingress.TLSAddress = ":" + tlsPort
 	cfg.Proxy.Listeners.Ingress.Upstream = "http://127.0.0.1:" + appPort
 
 	cfg.Proxy.Listeners.Egress.Enabled = true
@@ -162,7 +176,7 @@ func runWrap(args []string) {
 	}
 	defer proxyRunner.Shutdown(3 * time.Second)
 
-	log.Printf("[Mock Proxy Wrap] Ingress ativo na porta :%s -> encaminhando real para 127.0.0.1:%s", inPort, appPort)
+	log.Printf("[Mock Proxy Wrap] Ingress ativo na porta :%s (HTTP) e :%s (HTTPS) -> encaminhando real para 127.0.0.1:%s", inPort, tlsPort, appPort)
 	log.Printf("[Mock Proxy Wrap] Egress ativo na porta :%s (HTTP_PROXY)", egressPort)
 	log.Printf("[Mock Proxy Wrap] Iniciando aplicação alvo: %s", strings.Join(cmdArgs, " "))
 

@@ -33,8 +33,8 @@ ENV SERVICE_NAME=checkout \
     STUDIO_URL=http://mock-studio.empresa.interno \
     STUDIO_PROJECT_ID=proj_demo
 
-# Porta padrão HTTP (80)
-EXPOSE 80
+# Portas padrão HTTP (80) e HTTPS (443)
+EXPOSE 80 443
 
-# Inicia o mock-proxy wrap na porta padrão HTTP 80
-ENTRYPOINT ["mock-proxy", "wrap", "--port", "80", "--app-port", "8081", "--egress-port", "8085", "--", "/app/service-app"]
+# Inicia o mock-proxy wrap nas portas 80 (HTTP) e 443 (HTTPS)
+ENTRYPOINT ["mock-proxy", "wrap", "--port", "80", "--tls-port", "443", "--app-port", "8081", "--egress-port", "8085", "--", "/app/service-app"]

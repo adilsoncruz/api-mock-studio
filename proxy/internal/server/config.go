@@ -46,9 +46,12 @@ type Config struct {
 		} `yaml:"project"`
 		Listeners struct {
 			Ingress struct {
-				Enabled  bool   `yaml:"enabled"`
-				Address  string `yaml:"address"`
-				Upstream string `yaml:"upstream"`
+				Enabled    bool   `yaml:"enabled"`
+				Address    string `yaml:"address"`
+				TLSAddress string `yaml:"tlsAddress"`
+				TLSEnabled bool   `yaml:"tlsEnabled"`
+				CADir      string `yaml:"caDir"`
+				Upstream   string `yaml:"upstream"`
 			} `yaml:"ingress"`
 			Egress struct {
 				Enabled bool   `yaml:"enabled"`

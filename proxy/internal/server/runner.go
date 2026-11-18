@@ -88,12 +88,52 @@ func StartProxy(ctx context.Context, cfg *Config) (*RunningProxy, error) {
 		servers = append(servers, httpServer)
 
 		go func() {
-			log.Printf("[Mock Proxy] Ingress reverse proxy listening on %s -> upstream %s",
+			log.Printf("[Mock Proxy] Ingress reverse proxy listening on %s (HTTP) -> upstream %s",
 				cfg.Proxy.Listeners.Ingress.Address, cfg.Proxy.Listeners.Ingress.Upstream)
 			if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 				log.Printf("[Mock Proxy] Ingress server stopped: %v", err)
 			}
 		}()
+
+		// Start Ingress TLS listener (HTTPS) if enabled
+		if cfg.Proxy.Listeners.Ingress.TLSAddress != "" || cfg.Proxy.Listeners.Ingress.TLSEnabled {
+			tlsAddr := cfg.Proxy.Listeners.Ingress.TLSAddress
+			if tlsAddr == "" {
+				tlsAddr = ":443"
+			}
+
+			caDir := cfg.Proxy.Listeners.Ingress.CADir
+			if caDir == "" {
+				caDir = cfg.Proxy.Listeners.Egress.TLS.MITM.CADir
+			}
+			if caDir == "" {
+				caDir = "./certs"
+			}
+
+			caMgr, err := mitm.NewCAManager(mitm.CAConfig{
+				CADir:        caDir,
+				Organization: "Empresa Interna CA",
+				CommonName:   "Empresa Interna Root CA",
+			})
+			if err != nil {
+				log.Printf("[Mock Proxy] Aviso: Falha ao carregar CA para Ingress TLS: %v", err)
+			} else {
+				tlsConfig := caMgr.TLSConfig("*.empresa.interno")
+				httpsServer := &http.Server{
+					Addr:      tlsAddr,
+					Handler:   ingSrv,
+					TLSConfig: tlsConfig,
+				}
+				servers = append(servers, httpsServer)
+
+				go func() {
+					log.Printf("[Mock Proxy] Ingress TLS reverse proxy listening on %s (HTTPS)", tlsAddr)
+					if err := httpsServer.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+						log.Printf("[Mock Proxy] Ingress TLS server stopped: %v", err)
+					}
+				}()
+			}
+		}
 	}
 
 	// 5. Start Egress listener (Forward Proxy)
