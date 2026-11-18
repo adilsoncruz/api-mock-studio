@@ -1282,18 +1282,30 @@ func (s *Server) handleMatchInspectorEvaluate(w http.ResponseWriter, r *http.Req
 	scenarios, _ := s.store.ListScenarios(ctx)
 	apis, _ := s.store.ListApis(ctx)
 
+	scenarioFilter := req.ScenarioID
+	if scenarioFilter == "" || scenarioFilter == "ALL" {
+		for k, v := range req.Headers {
+			if strings.EqualFold(k, "X-Scenario-Id") && strings.TrimSpace(v) != "" {
+				scenarioFilter = strings.TrimSpace(v)
+				break
+			}
+		}
+	}
+
 	var currentScenario *domain.StudioScenario
 	for _, sc := range scenarios {
-		if sc.ID == req.ScenarioID {
+		if sc.ID == scenarioFilter {
 			scCopy := sc
 			currentScenario = &scCopy
 			break
 		}
 	}
 
-	scenarioName := req.ScenarioID
+	scenarioName := scenarioFilter
 	if currentScenario != nil {
 		scenarioName = currentScenario.Name
+	} else if scenarioFilter == "" || scenarioFilter == "ALL" {
+		scenarioName = "Todos os Cenários"
 	}
 
 	var parsedBody map[string]any
@@ -1345,11 +1357,11 @@ func (s *Server) handleMatchInspectorEvaluate(w http.ResponseWriter, r *http.Req
 		EvaluatedGroupsSummary []evaluatedGroupSummary    `json:"evaluatedGroupsSummary"`
 	}
 
-	var candidates []evaluatedMockCandidate
+	candidates := make([]evaluatedMockCandidate, 0)
 
 	for _, m := range mocks {
 		// Filter by scenario
-		if req.ScenarioID != "" && req.ScenarioID != "ALL" && m.ScenarioId != req.ScenarioID {
+		if scenarioFilter != "" && scenarioFilter != "ALL" && m.ScenarioId != scenarioFilter {
 			continue
 		}
 
@@ -1372,8 +1384,8 @@ func (s *Server) handleMatchInspectorEvaluate(w http.ResponseWriter, r *http.Req
 			rejection = fmt.Sprintf("Método HTTP divergente: esperado '%s', mock '%s'.", req.Method, m.Method)
 		}
 
-		var condDetails []evaluatedConditionDetail
-		var groupSummaries []evaluatedGroupSummary
+		condDetails := make([]evaluatedConditionDetail, 0)
+		groupSummaries := make([]evaluatedGroupSummary, 0)
 		totalEarned := 0.0
 		maxScore := 0.0
 		allGroupsPassed := true

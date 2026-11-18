@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Box,
   CheckCircle2,
   ChevronDown,
@@ -11,7 +12,6 @@ import {
   RotateCcw,
   Search,
   Send,
-  Share2,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
@@ -44,42 +44,29 @@ const DEFAULT_BODY_JSON = `{\n  "document": {\n    "type": "CUSTOMER"\n  }\n}`;
 export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> = ({
   scenarios,
   initialScenarioId,
-  initialIntegrationId,
   onEvaluate,
 }) => {
-  const [scenarioId, setScenarioId] = useState<string>(
-    initialScenarioId || scenarios[0]?.id || 'cenario_compra_sucesso'
+  // Scenario filter is strictly optional (default ALL to test across all active mocks)
+  const [scenarioFilter, setScenarioFilter] = useState<string>(
+    initialScenarioId || 'ALL'
   );
 
-  const selectedScenario =
-    scenarios.find((s) => s.id === scenarioId) || scenarios[0];
-
-  const currentIntegrations = selectedScenario?.integrations || [];
-
-  const [integrationId, setIntegrationId] = useState<string>(
-    initialIntegrationId || currentIntegrations[0]?.id || 'int_ecom_cliente'
-  );
-
-  const selectedIntegration =
-    currentIntegrations.find((i) => i.id === integrationId) ||
-    currentIntegrations[0];
+  // Method & Endpoint
+  const [method, setMethod] = useState<HttpMethod>('POST');
+  const [endpoint, setEndpoint] = useState<string>('/process');
 
   // Collapsible request builder sections
   const [headersExpanded, setHeadersExpanded] = useState(true);
   const [queryExpanded, setQueryExpanded] = useState(false);
   const [bodyExpanded, setBodyExpanded] = useState(true);
 
-  const [method, setMethod] = useState<HttpMethod>(
-    selectedIntegration?.method || 'POST'
-  );
-  const [endpoint, setEndpoint] = useState<string>(
-    selectedIntegration?.endpoint || '/ecommerce/checkout'
-  );
-
   const [headersList, setHeadersList] = useState<
     Array<{ key: string; value: string }>
   >([
-    { key: 'X-Scenario-Id', value: 'cenario_compra_sucesso' },
+    {
+      key: 'X-Scenario-Id',
+      value: initialScenarioId || 'cenario_matching_dinamico',
+    },
     { key: 'Content-Type', value: 'application/json' },
   ]);
 
@@ -93,39 +80,43 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
   const [result, setResult] = useState<MatchInspectorEvaluationResult | null>(
     null
   );
-  const [selectedCandidateId, setSelectedCandidateId] = useState<string>(
-    'identidade_aprovada'
-  );
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    grp_1: true,
-    grp_2: true,
-    grp_rep_1: true,
-    grp_rep_2: true,
-  });
+  const [selectedCandidateId, setSelectedCandidateId] = useState<string>('');
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [layoutMode, setLayoutMode] = useState<'stacked' | 'split'>('stacked');
 
+  // Sync initial scenario ID if passed from another view
   useEffect(() => {
-    if (initialScenarioId) setScenarioId(initialScenarioId);
-    if (initialIntegrationId) setIntegrationId(initialIntegrationId);
-  }, [initialScenarioId, initialIntegrationId]);
-
-  useEffect(() => {
-    if (selectedIntegration) {
-      setMethod(selectedIntegration.method);
-      setEndpoint(selectedIntegration.endpoint);
+    if (initialScenarioId) {
+      setScenarioFilter(initialScenarioId);
+      setHeadersList((prev) => {
+        const hasHeader = prev.some(
+          (h) => h.key.toLowerCase() === 'x-scenario-id'
+        );
+        if (hasHeader) {
+          return prev.map((h) =>
+            h.key.toLowerCase() === 'x-scenario-id'
+              ? { ...h, value: initialScenarioId }
+              : h
+          );
+        }
+        return [{ key: 'X-Scenario-Id', value: initialScenarioId }, ...prev];
+      });
     }
-  }, [selectedIntegration]);
+  }, [initialScenarioId]);
 
   const triggerEvaluation = async () => {
-    if (!selectedScenario) return;
     setEvaluating(true);
     try {
       const headersObj: Record<string, string> = {};
       for (const h of headersList) {
         if (h.key.trim()) headersObj[h.key.trim()] = h.value;
       }
-      if (!headersObj['X-Scenario-Id']) {
-        headersObj['X-Scenario-Id'] = selectedScenario.id;
+      if (
+        scenarioFilter &&
+        scenarioFilter !== 'ALL' &&
+        !headersObj['X-Scenario-Id']
+      ) {
+        headersObj['X-Scenario-Id'] = scenarioFilter;
       }
 
       const queryObj: Record<string, string> = {};
@@ -134,35 +125,42 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
       }
 
       const res = await onEvaluate({
-        scenarioId: selectedScenario.id,
-        integrationId: selectedIntegration?.id || '',
+        scenarioId: scenarioFilter === 'ALL' ? '' : scenarioFilter,
+        integrationId: '',
         method,
         endpoint,
         headers: headersObj,
         query: queryObj,
         body: bodyJson,
-        recordInHistory: true,
+        recordInHistory: false,
       });
+
       setResult(res);
-      if (res.selectedMock) {
+      if (res?.selectedMock) {
         setSelectedCandidateId(res.selectedMock.id);
-      } else if (res.candidates[0]) {
+      } else if (res?.candidates && res.candidates.length > 0) {
         setSelectedCandidateId(res.candidates[0].mockId);
+      } else {
+        setSelectedCandidateId('');
       }
+    } catch (err) {
+      console.error('Falha ao avaliar matching:', err);
     } finally {
       setEvaluating(false);
     }
   };
 
+  // Evaluate automatically on mount
   useEffect(() => {
     triggerEvaluation();
-  }, [selectedScenario?.id, selectedIntegration?.id]);
+  }, []);
 
   const handleReset = () => {
     setMethod('POST');
-    setEndpoint('/ecommerce/checkout');
+    setEndpoint('/process');
+    setScenarioFilter('ALL');
     setHeadersList([
-      { key: 'X-Scenario-Id', value: selectedScenario?.id || 'cenario_compra_sucesso' },
+      { key: 'X-Scenario-Id', value: 'cenario_matching_dinamico' },
       { key: 'Content-Type', value: 'application/json' },
     ]);
     setQueryList([]);
@@ -185,101 +183,54 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
   return (
     <div className="space-y-4">
       {/* Page Header */}
-      <div className="flex items-center gap-3.5">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-[#FF7A00]">
-          <Search className="w-8 h-8 stroke-[2.2]" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#26170E] border border-[#FF7A00]/30 flex items-center justify-center text-[#FF7A00]">
+            <Search className="w-5 h-5 stroke-[2.2]" />
+          </div>
+          <div>
+            <h1 className="text-[22px] font-bold text-white tracking-tight leading-tight">
+              Match Inspector
+            </h1>
+            <p className="text-[13px] text-[#9BA6B5]">
+              Simule requisições HTTP e inspecione em tempo real quais mocks são elegíveis e as regras avaliadas.
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-[24px] font-bold text-white tracking-tight leading-tight">
-            Match Inspector
-          </h1>
-          <p className="text-[13px] text-[#9BA6B5]">
-            Simule uma requisição e veja como o mock será resolvido conforme a integração do
-            cenário.
-          </p>
-        </div>
-      </div>
 
-      {/* Top Context Selector Bar */}
-      <div className="flex flex-wrap items-center gap-4">
-        {/* Cenário * */}
-        <div className="flex items-center gap-2.5">
-          <span className="text-[13px] font-medium text-[#D0D7E2] whitespace-nowrap">
-            Cenário <span className="text-[#FF7A00]">*</span>
+        {/* Optional Scenario Filter */}
+        <div className="flex items-center gap-2">
+          <span className="text-[12px] font-medium text-[#9BA6B5]">
+            Cenário:
           </span>
           <div className="relative">
-            <Layers className="w-4 h-4 text-[#FF7A00] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
-              value={selectedScenario?.id || ''}
+              value={scenarioFilter}
               onChange={(e) => {
-                const newId = e.target.value;
-                setScenarioId(newId);
-                const sc = scenarios.find((s) => s.id === newId);
-                const scIntegs = sc?.integrations || [];
-                if (scIntegs[0]) {
-                  setIntegrationId(scIntegs[0].id);
-                } else {
-                  setIntegrationId('');
-                }
+                const val = e.target.value;
+                setScenarioFilter(val);
+                setHeadersList((prev) => {
+                  const filtered = prev.filter(
+                    (h) => h.key.toLowerCase() !== 'x-scenario-id'
+                  );
+                  if (val && val !== 'ALL') {
+                    return [{ key: 'X-Scenario-Id', value: val }, ...filtered];
+                  }
+                  return filtered;
+                });
               }}
-              aria-label="Selecionar cenário"
-              className="appearance-none pl-9 pr-9 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-[13px] font-medium text-white outline-none cursor-pointer min-w-[230px]"
+              aria-label="Filtrar por cenário"
+              className="appearance-none pl-3 pr-8 py-1.5 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-[12px] font-medium text-white outline-none cursor-pointer hover:border-[#FF7A00]/50"
             >
+              <option value="ALL">Todos os Cenários (Global)</option>
               {scenarios.map((sc) => (
                 <option key={sc.id} value={sc.id}>
                   {sc.name}
                 </option>
               ))}
             </select>
-            <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-        </div>
-
-        {/* Integração * */}
-        <div className="flex items-center gap-2.5">
-          <span className="text-[13px] font-medium text-[#D0D7E2] whitespace-nowrap">
-            Integração <span className="text-[#FF7A00]">*</span>
-          </span>
-          <div className="relative">
-            <Share2 className="w-4 h-4 text-[#FF7A00] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <select
-              value={selectedIntegration?.id || ''}
-              onChange={(e) => setIntegrationId(e.target.value)}
-              aria-label="Selecionar integração"
-              className="appearance-none pl-9 pr-9 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] text-[13px] font-medium text-white outline-none cursor-pointer min-w-[220px]"
-            >
-              {currentIntegrations.length === 0 && (
-                <option value="">Nenhuma integração cadastrada</option>
-              )}
-              {currentIntegrations.map((integ) => (
-                <option key={integ.id} value={integ.id}>
-                  {integ.name} [targetApiId: {integ.targetApiId || 'N/A'}]
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-[#8E9BAE] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-        </div>
-
-        {/* Target API Badge Box */}
-        {selectedIntegration?.targetApiId && (
-          <div className="px-3 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] flex items-center gap-1.5 text-[12px] font-mono">
-            <span className="text-[#9BA6B5]">targetApiId:</span>
-            <span className="font-semibold text-[#FFB366] bg-[#291804] px-1.5 py-0.5 rounded border border-[#F59E0B]/30">
-              {selectedIntegration.targetApiId}
-            </span>
-          </div>
-        )}
-
-        {/* Read-only Strategy Box */}
-        <div className="flex-1 min-w-[280px] px-4 py-2 rounded-[8px] bg-[#11161F] border border-[#242E3D] flex items-center gap-2.5 text-[13px]">
-          <SlidersHorizontal className="w-4 h-4 text-[#FF7A00] shrink-0" />
-          <span className="text-[#9BA6B5]">Estratégia:</span>
-          <span className="font-semibold text-white">
-            {selectedIntegration?.resolutionStrategy === 'DIRECT_MOCK_ID'
-              ? 'Direct Mock ID'
-              : 'Automatic Matching'}
-          </span>
         </div>
       </div>
 
@@ -291,17 +242,17 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
             : 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start'
         }
       >
-        {/* Requisição (simulação) */}
+        {/* Requisição (Simulação) */}
         <div
           className={`${
             layoutMode === 'stacked' ? 'w-full' : 'lg:col-span-5'
-          } rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3.5`}
+          } rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3.5 shadow-sm`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <Send className="w-4 h-4 text-[#FF7A00]" />
-              <h2 className="text-[15px] font-semibold text-white">
-                Requisição (simulação)
+              <h2 className="text-[14px] font-semibold text-white">
+                Requisição HTTP de Teste
               </h2>
             </div>
 
@@ -331,19 +282,20 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
             </div>
           </div>
 
-          {/* Method + Endpoint Bar */}
+          {/* Method + Endpoint + Send Button Bar */}
           <div className="flex items-center gap-2">
             <div className="relative">
               <select
                 value={method}
                 onChange={(e) => setMethod(e.target.value as HttpMethod)}
                 aria-label="Método HTTP"
-                className="appearance-none pl-3 pr-7 py-2 rounded-[8px] bg-[#2B1D52] border border-[#6D4AFF]/45 text-[12px] font-bold text-[#C4B5FD] outline-none cursor-pointer"
+                className="appearance-none pl-3 pr-7 h-[40px] rounded-[8px] bg-[#2B1D52] border border-[#6D4AFF]/45 text-[12px] font-bold text-[#C4B5FD] outline-none cursor-pointer"
               >
                 <option value="POST">POST</option>
                 <option value="GET">GET</option>
                 <option value="PUT">PUT</option>
                 <option value="DELETE">DELETE</option>
+                <option value="PATCH">PATCH</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-[#C4B5FD] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -352,23 +304,39 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
               type="text"
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
-              className="flex-1 px-3.5 py-2 rounded-[8px] bg-[#151B26] border border-[#242E3D] focus:border-[#FF7A00] text-[13px] text-white outline-none"
+              placeholder="/process"
+              className="flex-1 h-[40px] px-3.5 rounded-[8px] bg-[#151B26] border border-[#242E3D] focus:border-[#FF7A00] font-mono text-[13px] text-white outline-none"
             />
+
+            <button
+              type="button"
+              onClick={triggerEvaluation}
+              disabled={evaluating}
+              className="h-[40px] px-5 rounded-[8px] bg-gradient-to-r from-[#FF850A] to-[#F26700] hover:from-[#FF9424] hover:to-[#FF7A00] disabled:opacity-60 text-white font-semibold text-[13px] inline-flex items-center justify-center gap-2 shadow-[0_2px_12px_rgba(255,122,0,0.3)] transition-all cursor-pointer shrink-0"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>{evaluating ? 'Simulando...' : 'Simular'}</span>
+            </button>
           </div>
 
-          {/* Collapsible 1: Headers (2) */}
+          {/* Collapsible 1: Headers */}
           <div className="rounded-[10px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
             <button
               type="button"
               onClick={() => setHeadersExpanded((v) => !v)}
-              className="w-full px-3.5 py-2.5 flex items-center gap-2 text-[13px] font-semibold text-white hover:bg-[#19202D] transition-colors cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-[#19202D] transition-colors cursor-pointer"
             >
-              {headersExpanded ? (
-                <ChevronDown className="w-4 h-4 text-[#9BA6B5]" />
-              ) : (
-                <ChevronRight className="w-4 h-4 text-[#9BA6B5]" />
-              )}
-              <span>Headers ({headersList.length})</span>
+              <div className="flex items-center gap-2">
+                {headersExpanded ? (
+                  <ChevronDown className="w-4 h-4 text-[#9BA6B5]" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-[#9BA6B5]" />
+                )}
+                <span>Headers ({headersList.length})</span>
+              </div>
+              <span className="text-[11px] text-[#8E9BAE] font-normal">
+                Clique para expandir/recolher
+              </span>
             </button>
 
             {headersExpanded && (
@@ -386,7 +354,8 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                           )
                         );
                       }}
-                      className="col-span-5 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] outline-none"
+                      placeholder="Header Name"
+                      className="col-span-5 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] font-mono outline-none"
                     />
                     <input
                       type="text"
@@ -399,12 +368,15 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                           )
                         );
                       }}
-                      className="col-span-6 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] outline-none"
+                      placeholder="Header Value"
+                      className="col-span-6 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] font-mono outline-none"
                     />
                     <button
                       type="button"
                       onClick={() =>
-                        setHeadersList((prev) => prev.filter((_, i) => i !== idx))
+                        setHeadersList((prev) =>
+                          prev.filter((_, i) => i !== idx)
+                        )
                       }
                       className="col-span-1 flex justify-center text-[#8E9BAE] hover:text-[#EF4444] cursor-pointer"
                       title="Remover header"
@@ -428,19 +400,21 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
             )}
           </div>
 
-          {/* Collapsible 2: Query (0) */}
+          {/* Collapsible 2: Query Params */}
           <div className="rounded-[10px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
             <button
               type="button"
               onClick={() => setQueryExpanded((v) => !v)}
-              className="w-full px-3.5 py-2.5 flex items-center gap-2 text-[13px] font-semibold text-white hover:bg-[#19202D] transition-colors cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-[#19202D] transition-colors cursor-pointer"
             >
-              {queryExpanded ? (
-                <ChevronDown className="w-4 h-4 text-[#9BA6B5]" />
-              ) : (
-                <ChevronRight className="w-4 h-4 text-[#9BA6B5]" />
-              )}
-              <span>Query ({queryList.length})</span>
+              <div className="flex items-center gap-2">
+                {queryExpanded ? (
+                  <ChevronDown className="w-4 h-4 text-[#9BA6B5]" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-[#9BA6B5]" />
+                )}
+                <span>Query Params ({queryList.length})</span>
+              </div>
             </button>
 
             {queryExpanded && (
@@ -458,8 +432,8 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                           )
                         );
                       }}
-                      placeholder="source"
-                      className="col-span-5 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] outline-none"
+                      placeholder="Param"
+                      className="col-span-5 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] font-mono outline-none"
                     />
                     <input
                       type="text"
@@ -472,8 +446,8 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                           )
                         );
                       }}
-                      placeholder="checkout"
-                      className="col-span-6 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] outline-none"
+                      placeholder="Value"
+                      className="col-span-6 px-2.5 py-1.5 rounded-[6px] bg-[#10151E] border border-[#242E3D] text-[12px] text-[#E8EDF2] font-mono outline-none"
                     />
                     <button
                       type="button"
@@ -489,10 +463,7 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                 <button
                   type="button"
                   onClick={() =>
-                    setQueryList((prev) => [
-                      ...prev,
-                      { key: 'source', value: 'checkout' },
-                    ])
+                    setQueryList((prev) => [...prev, { key: '', value: '' }])
                   }
                   className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#FF7A00] hover:text-[#FF9F3D] cursor-pointer"
                 >
@@ -503,19 +474,21 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
             )}
           </div>
 
-          {/* Collapsible 3: Body (JSON) with Line Numbers */}
+          {/* Collapsible 3: Body (JSON) */}
           <div className="rounded-[10px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
             <button
               type="button"
               onClick={() => setBodyExpanded((v) => !v)}
-              className="w-full px-3.5 py-2.5 flex items-center gap-2 text-[13px] font-semibold text-white hover:bg-[#19202D] transition-colors cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-[#19202D] transition-colors cursor-pointer"
             >
-              {bodyExpanded ? (
-                <ChevronDown className="w-4 h-4 text-[#9BA6B5]" />
-              ) : (
-                <ChevronRight className="w-4 h-4 text-[#9BA6B5]" />
-              )}
-              <span>Body (JSON)</span>
+              <div className="flex items-center gap-2">
+                {bodyExpanded ? (
+                  <ChevronDown className="w-4 h-4 text-[#9BA6B5]" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-[#9BA6B5]" />
+                )}
+                <span>Payload Body (JSON)</span>
+              </div>
             </button>
 
             {bodyExpanded && (
@@ -535,12 +508,12 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
             )}
           </div>
 
-          {/* Action Buttons: Limpar + Simular Requisição */}
-          <div className="pt-1 flex items-center gap-2.5">
+          {/* Bottom Action Buttons */}
+          <div className="pt-2 flex items-center justify-between border-t border-[#1E2734]">
             <button
               type="button"
               onClick={handleReset}
-              className="px-4 py-2.5 rounded-[8px] bg-[#161D29] hover:bg-[#1E2736] border border-[#283344] text-[13px] font-medium text-[#D0D7E2] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="h-[36px] px-4 rounded-[8px] bg-[#161D29] hover:bg-[#1E2736] border border-[#283344] text-[12px] font-medium text-[#D0D7E2] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Limpar</span>
@@ -550,7 +523,7 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
               type="button"
               onClick={triggerEvaluation}
               disabled={evaluating}
-              className="flex-1 py-2.5 px-4 rounded-[8px] bg-gradient-to-r from-[#FF850A] to-[#F26700] hover:from-[#FF9424] hover:to-[#FF7A00] text-white font-semibold text-[13px] inline-flex items-center justify-center gap-2 shadow-[0_4px_16px_rgba(255,122,0,0.3)] transition-all cursor-pointer"
+              className="h-[36px] px-6 rounded-[8px] bg-gradient-to-r from-[#FF850A] to-[#F26700] hover:from-[#FF9424] hover:to-[#FF7A00] disabled:opacity-60 text-white font-semibold text-[13px] inline-flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(255,122,0,0.25)] transition-all cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{evaluating ? 'Simulando...' : 'Simular Requisição'}</span>
@@ -558,59 +531,88 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
           </div>
         </div>
 
-        {/* RESULTS AREA: Top Green Banner + 2 Sub-Columns */}
+        {/* RESULTS AREA */}
         <div
           className={`${
             layoutMode === 'stacked' ? 'w-full' : 'lg:col-span-7'
           } space-y-4`}
         >
-          {/* Top Green Banner */}
-          <div className="px-4 py-3 rounded-[10px] bg-gradient-to-r from-[#0D2B1D] via-[#0F261D] to-[#121A24] border border-[#22C55E]/45 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-[15px]">
-              <CheckCircle2 className="w-5 h-5 text-[#22C55E] shrink-0" />
-              <span className="text-[#E8EDF2]">Mock selecionado:</span>
-              <span className="font-bold text-white">
-                {result?.selectedMock?.name || 'identidade_aprovada'}
-              </span>
-            </div>
+          {/* Top Status Banner */}
+          {result?.selectedMock ? (
+            <div className="px-4 py-3 rounded-[10px] bg-gradient-to-r from-[#0D2B1D] via-[#0F261D] to-[#121A24] border border-[#22C55E]/45 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-2.5 text-[14px]">
+                <CheckCircle2 className="w-5 h-5 text-[#22C55E] shrink-0" />
+                <span className="text-[#E8EDF2]">Mock vencedor selecionado:</span>
+                <span className="font-bold text-[#4ADE80]">
+                  {result.selectedMock.name}
+                </span>
+                <span className="text-[11px] font-mono text-[#9BA6B5] bg-[#161D29] px-2 py-0.5 rounded border border-[#242E3D]">
+                  {result.selectedMock.id}
+                </span>
+              </div>
 
-            <div className="flex items-center gap-3 text-[12px] text-[#C4CDD8]">
-              <span>{candidates.length || 2} candidatos avaliados</span>
-              <span className="text-[#475569]">|</span>
-              <span className="font-semibold text-white tabular-nums">
-                {result?.evaluationTimeMs ?? 3} ms
-              </span>
+              <div className="flex items-center gap-3 text-[12px] text-[#C4CDD8]">
+                <span>{candidates.length} candidatos avaliados</span>
+                <span className="text-[#475569]">|</span>
+                <span className="font-semibold text-white tabular-nums">
+                  {result.evaluationTimeMs} ms
+                </span>
+              </div>
             </div>
-          </div>
+          ) : result && candidates.length > 0 ? (
+            <div className="px-4 py-3 rounded-[10px] bg-gradient-to-r from-[#2A180E] via-[#211512] to-[#161B25] border border-[#FF7A00]/45 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-2.5 text-[14px]">
+                <AlertCircle className="w-5 h-5 text-[#FF7A00] shrink-0" />
+                <span className="text-[#E8EDF2]">
+                  Nenhum mock elegível correspondeu integralmente às regras para este payload/headers.
+                </span>
+              </div>
+              <div className="text-[12px] text-[#9BA6B5]">
+                {candidates.length} candidato(s) analisado(s)
+              </div>
+            </div>
+          ) : result ? (
+            <div className="px-4 py-3 rounded-[10px] bg-[#141A24] border border-[#242E3D] text-[13px] text-[#9BA6B5]">
+              Nenhum mock cadastrado para o endpoint{' '}
+              <strong className="text-white">{endpoint}</strong> ({method}).
+            </div>
+          ) : null}
 
-          {/* 2 Sub-Columns: Candidatos avaliados (2) + Selected Candidate Rule Evaluation */}
+          {/* 2 Sub-Columns: Candidatos avaliados + Selected Candidate Rule Breakdown */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-            {/* Middle Column (5 cols): Candidatos avaliados (2) */}
-            <div className="md:col-span-5 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3">
+            {/* Left Column (5 cols): Candidatos avaliados */}
+            <div className="md:col-span-5 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-3 shadow-sm">
               <div className="flex items-center gap-2">
                 <Box className="w-4 h-4 text-[#FF7A00]" />
-                <h3 className="text-[14px] font-semibold text-white">
-                  Candidatos avaliados ({candidates.length})
+                <h3 className="text-[13px] font-semibold text-white">
+                  Candidatos Avaliados ({candidates.length})
                 </h3>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
+                {candidates.length === 0 && (
+                  <div className="p-3 text-[12px] text-[#8E9BAE] italic bg-[#141A24] rounded border border-[#222C3B]">
+                    Nenhum mock avaliado para esta rota.
+                  </div>
+                )}
+
                 {candidates.map((cand, idx) => {
-                  const isWinner = idx === 0 && cand.matched;
+                  const isWinner = result?.selectedMock?.id === cand.mockId;
                   const isActive = activeCandidate?.mockId === cand.mockId;
-                  const matchedRulesCount = cand.evaluatedConditions.filter(
+                  const conditions = cand.evaluatedConditions || [];
+                  const matchedRulesCount = conditions.filter(
                     (c) => c.matched
                   ).length;
-                  const totalRulesCount = cand.evaluatedConditions.length || 3;
-                  const groupsCount = cand.evaluatedGroupsSummary.length || 2;
+                  const totalRulesCount = conditions.length;
+                  const groupsCount = (cand.evaluatedGroupsSummary || []).length;
 
                   return (
                     <div
-                      key={cand.mockId}
+                      key={cand.mockId || idx}
                       onClick={() => setSelectedCandidateId(cand.mockId)}
-                      className={`p-3.5 rounded-[10px] border transition-all cursor-pointer space-y-2.5 ${
+                      className={`p-3 rounded-[10px] border transition-all cursor-pointer space-y-2 ${
                         isWinner
-                          ? 'bg-[#0E231B] border-[#22C55E]/70 shadow-[0_0_20px_rgba(34,197,94,0.12)]'
+                          ? 'bg-[#0E231B] border-[#22C55E]/70 shadow-[0_0_16px_rgba(34,197,94,0.1)]'
                           : isActive
                           ? 'bg-[#171F2C] border-[#FF7A00]/60'
                           : 'bg-[#141A24] border-[#222C3B] hover:border-[#303E52]'
@@ -618,25 +620,31 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
-                          <Box className="w-4 h-4 text-[#FF7A00] shrink-0" />
-                          <span className="text-[13px] font-bold text-white truncate">
+                          <Box className="w-3.5 h-3.5 text-[#FF7A00] shrink-0" />
+                          <span className="text-[12px] font-bold text-white truncate">
                             {cand.mockName}
                           </span>
                         </div>
                         {isWinner ? (
-                          <span className="px-2 py-0.5 rounded-full bg-[#0E3121] border border-[#22C55E]/50 text-[11px] font-semibold text-[#4ADE80] shrink-0">
-                            Selecionado
+                          <span className="px-2 py-0.5 rounded-full bg-[#0E3121] border border-[#22C55E]/50 text-[10px] font-bold text-[#4ADE80] shrink-0">
+                            Vencedor
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-[#1C2432] border border-[#2E3A4E] text-[11px] font-medium text-[#9BA6B5] shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#1C2432] border border-[#2E3A4E] text-[10px] font-medium text-[#9BA6B5] shrink-0">
                             Não selecionado
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between text-[12px] text-[#9BA6B5] pt-1 border-t border-white/5">
+                      {cand.rejectionReason && (
+                        <div className="text-[10px] text-[#F87171] bg-[#450A0A]/30 border border-[#EF4444]/20 px-2 py-0.5 rounded">
+                          {cand.rejectionReason}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-[11px] text-[#9BA6B5] pt-1 border-t border-white/5">
                         <span>
-                          Pontuação:{' '}
+                          Score:{' '}
                           <strong
                             className={
                               isWinner ? 'text-[#4ADE80]' : 'text-white'
@@ -645,14 +653,21 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
                             {cand.totalScore}
                           </strong>
                         </span>
+                        {totalRulesCount > 0 ? (
+                          <span>
+                            Regras:{' '}
+                            <strong className="text-white">
+                              {matchedRulesCount}/{totalRulesCount}
+                            </strong>
+                          </span>
+                        ) : (
+                          <span className="text-[#818cf8] font-medium">
+                            Fallback
+                          </span>
+                        )}
                         <span>
-                          Regras:{' '}
-                          <strong className="text-white">
-                            {matchedRulesCount}/{totalRulesCount}
-                          </strong>
-                        </span>
-                        <span>
-                          Grupos: <strong className="text-white">{groupsCount}</strong>
+                          Grupos:{' '}
+                          <strong className="text-white">{groupsCount}</strong>
                         </span>
                       </div>
                     </div>
@@ -662,147 +677,199 @@ export const StudioMatchInspectorPage: React.FC<StudioMatchInspectorPageProps> =
             </div>
 
             {/* Right Column (7 cols): Active Candidate Rule Breakdown */}
-            {activeCandidate && (
-              <div className="md:col-span-7 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-4">
+            {activeCandidate ? (
+              <div className="md:col-span-7 rounded-[12px] bg-[#11161F] border border-[#202937] p-4 space-y-4 shadow-sm">
                 {/* Header */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Box className="w-4 h-4 text-[#FF7A00]" />
-                    <h3 className="text-[15px] font-bold text-white">
+                    <h3 className="text-[14px] font-bold text-white">
                       {activeCandidate.mockName}
                     </h3>
                   </div>
-                  <button
-                    type="button"
-                    className="p-1 rounded hover:bg-[#1B2331] text-[#8E9BAE] hover:text-white"
-                  >
-                    <MoreVertical className="w-4 h-4" />
-                  </button>
+                  <span className="text-[11px] font-mono text-[#9BA6B5] bg-[#161D29] px-2 py-0.5 rounded border border-[#242E3D]">
+                    ID: {activeCandidate.mockId}
+                  </span>
                 </div>
 
-                {/* Top 3 Score Metrics Box */}
-                <div className="grid grid-cols-3 rounded-[8px] bg-[#151B26] border border-[#222C3B] divide-x divide-[#222C3B] text-center py-2.5">
-                  <div className="px-2 flex items-center justify-center gap-1.5 text-[12px]">
-                    <span className="text-[#9BA6B5]">Pontuação</span>
-                    <span className="text-[16px] font-bold text-[#4ADE80] tabular-nums">
-                      {activeCandidate.totalScore}
-                    </span>
-                  </div>
-                  <div className="px-2 flex items-center justify-center gap-1.5 text-[12px]">
-                    <span className="text-[#9BA6B5]">Regras</span>
-                    <span className="text-[16px] font-bold text-white tabular-nums">
-                      {
-                        activeCandidate.evaluatedConditions.filter((c) => c.matched)
-                          .length
-                      }
-                      /{activeCandidate.evaluatedConditions.length || 3}
-                    </span>
-                  </div>
-                  <div className="px-2 flex items-center justify-center gap-1.5 text-[12px]">
-                    <span className="text-[#9BA6B5]">Grupos</span>
-                    <span className="text-[16px] font-bold text-white tabular-nums">
-                      {activeCandidate.evaluatedGroupsSummary.length || 2}
-                    </span>
-                  </div>
-                </div>
+                {/* Score Metrics Box */}
+                {(() => {
+                  const conditions = activeCandidate.evaluatedConditions || [];
+                  const groupSummaries =
+                    activeCandidate.evaluatedGroupsSummary || [];
+                  const matchedCount = conditions.filter(
+                    (c) => c.matched
+                  ).length;
+
+                  return (
+                    <div className="grid grid-cols-3 rounded-[8px] bg-[#151B26] border border-[#222C3B] divide-x divide-[#222C3B] text-center py-2.5">
+                      <div className="px-2 flex items-center justify-center gap-1.5 text-[12px]">
+                        <span className="text-[#9BA6B5]">Pontuação</span>
+                        <span className="text-[15px] font-bold text-[#4ADE80] tabular-nums">
+                          {activeCandidate.totalScore}
+                        </span>
+                      </div>
+                      <div className="px-2 flex items-center justify-center gap-1.5 text-[12px]">
+                        <span className="text-[#9BA6B5]">Regras</span>
+                        <span className="text-[15px] font-bold text-white tabular-nums">
+                          {conditions.length > 0
+                            ? `${matchedCount}/${conditions.length}`
+                            : '0 (Fallback)'}
+                        </span>
+                      </div>
+                      <div className="px-2 flex items-center justify-center gap-1.5 text-[12px]">
+                        <span className="text-[#9BA6B5]">Grupos</span>
+                        <span className="text-[15px] font-bold text-white tabular-nums">
+                          {groupSummaries.length}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Avaliação das Regras */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-[#FF7A00]" />
-                    <h4 className="text-[13px] font-semibold text-white">
-                      Avaliação das Regras
-                    </h4>
-                  </div>
+                {(() => {
+                  const conditions = activeCandidate.evaluatedConditions || [];
+                  const groupSummaries =
+                    activeCandidate.evaluatedGroupsSummary || [];
 
-                  {activeCandidate.evaluatedGroupsSummary.map((grp) => {
-                    const isOpen = openGroups[grp.groupId] ?? true;
-                    const groupConditions = activeCandidate.evaluatedConditions.filter(
-                      (c) => c.groupName === grp.groupName
-                    );
-
+                  if (groupSummaries.length === 0) {
                     return (
-                      <div
-                        key={grp.groupId}
-                        className="rounded-[8px] bg-[#0D2119] border border-[#22C55E]/40 overflow-hidden"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpenGroups((prev) => ({
-                              ...prev,
-                              [grp.groupId]: !isOpen,
-                            }))
-                          }
-                          className="w-full px-3 py-2 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-[#122B21] cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
-                            <span>
-                              {grp.groupName} ({grp.logicalOperator}) –{' '}
-                              {grp.matchedCount}/{grp.totalCount}
-                            </span>
-                          </div>
-                          <ChevronDown
-                            className={`w-4 h-4 text-[#9BA6B5] transition-transform ${
-                              isOpen ? '' : '-rotate-90'
-                            }`}
-                          />
-                        </button>
-
-                        {isOpen && (
-                          <div className="px-3 pb-2.5 pt-1 bg-[#101820]/90 border-t border-[#22C55E]/25 divide-y divide-[#1E2734] text-[12px]">
-                            {groupConditions.map((cond) => (
-                              <div
-                                key={cond.conditionId}
-                                className="py-2 flex items-center justify-between gap-2"
-                              >
-                                <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                                  <CheckCircle2
-                                    className={`w-3.5 h-3.5 shrink-0 ${
-                                      cond.matched
-                                        ? 'text-[#22C55E]'
-                                        : 'text-[#EF4444]'
-                                    }`}
-                                  />
-                                  <span className="px-2 py-0.5 rounded bg-[#1A2332] border border-[#2B374B] text-[11px] font-medium text-[#D0D7E2]">
-                                    {sourceLabel(cond.source)}
-                                  </span>
-                                  <span className="text-white font-medium">
-                                    {cond.field}
-                                  </span>
-                                  <span className="text-[#9BA6B5]">=</span>
-                                  <span className="text-[#E8EDF2]">
-                                    {cond.expectedValue}
-                                  </span>
-                                </div>
-                                <span className="text-[11px] text-[#9BA6B5] shrink-0 whitespace-nowrap">
-                                  (Peso: {cond.weight})
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                      <div className="p-3.5 rounded-[8px] bg-[#141A24] border border-[#222C3B] text-[12px] space-y-1.5">
+                        <div className="text-white font-semibold flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#818cf8]" />
+                          <span>Mock Padrão / Fallback da Rota</span>
+                        </div>
+                        <p className="text-[#C4CDD8] leading-relaxed">
+                          Este mock não possui regras condicionais dinâmicas de payload ou headers. Ele atua como resposta padrão quando o método ({method}) e endpoint ({endpoint}) coincidem.
+                        </p>
                       </div>
                     );
-                  })}
-                </div>
+                  }
+
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#FF7A00]" />
+                        <h4 className="text-[12px] font-semibold text-white">
+                          Avaliação das Regras Condicionais
+                        </h4>
+                      </div>
+
+                      {groupSummaries.map((grp) => {
+                        const isOpen = openGroups[grp.groupId] ?? true;
+                        const groupConditions = conditions.filter(
+                          (c) => c.groupName === grp.groupName
+                        );
+
+                        return (
+                          <div
+                            key={grp.groupId}
+                            className={`rounded-[8px] overflow-hidden border ${
+                              grp.passed
+                                ? 'bg-[#0D2119] border-[#22C55E]/40'
+                                : 'bg-[#1C1518] border-[#EF4444]/40'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenGroups((prev) => ({
+                                  ...prev,
+                                  [grp.groupId]: !isOpen,
+                                }))
+                              }
+                              className="w-full px-3 py-2 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-black/20 cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2">
+                                <CheckCircle2
+                                  className={`w-4 h-4 ${
+                                    grp.passed
+                                      ? 'text-[#22C55E]'
+                                      : 'text-[#EF4444]'
+                                  }`}
+                                />
+                                <span>
+                                  {grp.groupName} ({grp.logicalOperator}) –{' '}
+                                  {grp.matchedCount}/{grp.totalCount} atendidas
+                                </span>
+                              </div>
+                              <ChevronDown
+                                className={`w-4 h-4 text-[#9BA6B5] transition-transform ${
+                                  isOpen ? '' : '-rotate-90'
+                                }`}
+                              />
+                            </button>
+
+                            {isOpen && (
+                              <div className="px-3 pb-2.5 pt-1 bg-[#101820]/90 border-t border-white/10 divide-y divide-[#1E2734] text-[12px]">
+                                {groupConditions.map((cond) => (
+                                  <div
+                                    key={cond.conditionId}
+                                    className="py-2 flex items-center justify-between gap-2"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                      <CheckCircle2
+                                        className={`w-3.5 h-3.5 shrink-0 ${
+                                          cond.matched
+                                            ? 'text-[#22C55E]'
+                                            : 'text-[#EF4444]'
+                                        }`}
+                                      />
+                                      <span className="px-2 py-0.5 rounded bg-[#1A2332] border border-[#2B374B] text-[11px] font-medium text-[#D0D7E2]">
+                                        {sourceLabel(cond.source)}
+                                      </span>
+                                      <span className="text-white font-medium font-mono text-[11px]">
+                                        {cond.field}
+                                      </span>
+                                      <span className="text-[#9BA6B5]">{cond.operator || 'EQUALS'}</span>
+                                      <span className="text-[#E8EDF2] font-mono text-[11px] bg-[#161D29] px-1.5 py-0.5 rounded">
+                                        "{cond.expectedValue}"
+                                      </span>
+                                      <span className="text-[#8E9BAE] text-[10px]">
+                                        (Recebido: <span className="text-[#FBBF24]">"{cond.actualValue}"</span>)
+                                      </span>
+                                    </div>
+                                    <span className="text-[11px] text-[#9BA6B5] shrink-0 whitespace-nowrap">
+                                      Peso: {cond.earnedWeight}/{cond.weight} pts
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 {/* Conclusão Box */}
-                <div className="p-3.5 rounded-[8px] bg-[#141A24] border border-[#222C3B] space-y-1.5">
-                  <div className="flex items-center gap-2 text-[13px] font-semibold text-white">
-                    <CheckCircle2 className="w-4 h-4 text-[#22C55E]" />
-                    <span>Conclusão</span>
+                <div className="p-3 rounded-[8px] bg-[#141A24] border border-[#222C3B] space-y-1">
+                  <div className="flex items-center gap-2 text-[12px] font-semibold text-white">
+                    <CheckCircle2
+                      className={`w-3.5 h-3.5 ${
+                        activeCandidate.matched
+                          ? 'text-[#22C55E]'
+                          : 'text-[#EF4444]'
+                      }`}
+                    />
+                    <span>
+                      {activeCandidate.matched
+                        ? 'Mock Elegível e Válido'
+                        : 'Mock Rejeitado / Incompatível'}
+                    </span>
                   </div>
                   <p className="text-[12px] text-[#C4CDD8] leading-relaxed">
-                    Todas as condições obrigatórias foram atendidas.
-                    <br />
-                    Pontuação total:{' '}
-                    <strong className="text-white">
-                      {activeCandidate.totalScore}.
-                    </strong>
+                    {activeCandidate.selectionReason ||
+                      activeCandidate.rejectionReason ||
+                      'Avaliação concluída pelo motor de matching.'}
                   </p>
                 </div>
+              </div>
+            ) : (
+              <div className="md:col-span-7 rounded-[12px] bg-[#11161F] border border-[#202937] p-8 text-center text-[#9BA6B5] text-[13px]">
+                Selecione um mock candidato ao lado para inspecionar os detalhes de regras.
               </div>
             )}
           </div>
