@@ -260,11 +260,48 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
     setTimeout(() => setCopiedTraceId(null), 1400);
   };
 
-  const requestBodyLines = (
-    activeRecord?.requestBody || `{\n  "document": {\n    "type": "CUSTOMER"\n  }\n}`
-  ).split('\n');
+  const [copiedRequestBody, setCopiedRequestBody] = useState(false);
+  const [copiedResponseBody, setCopiedResponseBody] = useState(false);
 
-  const responseBodyLines = (activeRecord?.responseBody || '{}').split('\n');
+  const formatJsonString = (val: string | undefined | null): string => {
+    if (!val || !val.trim()) return '';
+    try {
+      const parsed = JSON.parse(val);
+      return JSON.stringify(parsed, null, 2);
+    } catch {
+      return val;
+    }
+  };
+
+  const formattedRequestBody = useMemo(() => {
+    return formatJsonString(activeRecord?.requestBody);
+  }, [activeRecord?.requestBody]);
+
+  const formattedResponseBody = useMemo(() => {
+    return formatJsonString(activeRecord?.responseBody);
+  }, [activeRecord?.responseBody]);
+
+  const requestBodyLines = useMemo(() => {
+    return formattedRequestBody ? formattedRequestBody.split('\n') : [];
+  }, [formattedRequestBody]);
+
+  const responseBodyLines = useMemo(() => {
+    return formattedResponseBody ? formattedResponseBody.split('\n') : [];
+  }, [formattedResponseBody]);
+
+  const handleCopyRequestBody = () => {
+    if (!formattedRequestBody) return;
+    navigator.clipboard?.writeText(formattedRequestBody).catch(() => {});
+    setCopiedRequestBody(true);
+    setTimeout(() => setCopiedRequestBody(false), 1400);
+  };
+
+  const handleCopyResponseBody = () => {
+    if (!formattedResponseBody) return;
+    navigator.clipboard?.writeText(formattedResponseBody).catch(() => {});
+    setCopiedResponseBody(true);
+    setTimeout(() => setCopiedResponseBody(false), 1400);
+  };
 
   // Pagination helper: generate page numbers to display
   const pageNumbers = useMemo(() => {
@@ -1470,35 +1507,67 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
 
                     {/* Collapsible Body (JSON) */}
                     <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => setBodyOpen((v) => !v)}
-                        className="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-white hover:bg-[#19202D] cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
+                      <div className="w-full px-3.5 py-2.5 flex items-center justify-between text-[12px] font-semibold text-white bg-[#161D29] border-b border-[#1E2736]">
+                        <button
+                          type="button"
+                          onClick={() => setBodyOpen((v) => !v)}
+                          className="flex items-center gap-2 hover:text-[#FF850A] transition-colors cursor-pointer"
+                        >
                           <ChevronDown
                             className={`w-3.5 h-3.5 text-[#9BA6B5] transition-transform ${
                               bodyOpen ? '' : '-rotate-90'
                             }`}
                           />
                           <span>Corpo da Requisição (JSON / Payload)</span>
+                          {formattedRequestBody && (
+                            <span className="text-[11px] font-normal text-[#8E9BAE]">
+                              ({requestBodyLines.length} {requestBodyLines.length === 1 ? 'linha' : 'linhas'})
+                            </span>
+                          )}
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          {formattedRequestBody && (
+                            <button
+                              type="button"
+                              onClick={handleCopyRequestBody}
+                              className="px-2 py-0.5 rounded bg-[#1B2331] hover:bg-[#253042] border border-[#2D3A4F] text-[#8E9BAE] hover:text-white text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                              title="Copiar JSON formatado"
+                            >
+                              {copiedRequestBody ? (
+                                <>
+                                  <Check className="w-3 h-3 text-[#22C55E]" />
+                                  <span className="text-[#22C55E]">Copiado</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copiar JSON</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setBodyOpen((v) => !v)}
+                            className="text-[11px] font-normal text-[#8E9BAE] hover:text-white cursor-pointer"
+                          >
+                            {bodyOpen ? 'Ocultar' : 'Expandir'}
+                          </button>
                         </div>
-                        <span className="text-[11px] font-normal text-[#8E9BAE]">
-                          {bodyOpen ? 'Ocultar' : 'Expandir'}
-                        </span>
-                      </button>
+                      </div>
 
                       {bodyOpen && (
                         <div className="border-t border-[#1E2736] bg-[#0E131B] p-3 flex font-mono text-[12px] leading-relaxed">
-                          {activeRecord.requestBody ? (
+                          {formattedRequestBody ? (
                             <>
                               <div className="pr-3 select-none text-right text-[#5E6B7E] border-r border-[#1E2736]">
                                 {requestBodyLines.map((_, idx) => (
                                   <div key={idx}>{idx + 1}</div>
                                 ))}
                               </div>
-                              <pre className="flex-1 pl-3 text-[#F9A8D4] overflow-x-auto">
-                                {activeRecord.requestBody}
+                              <pre className="flex-1 pl-3 text-[#F9A8D4] overflow-x-auto whitespace-pre">
+                                {formattedRequestBody}
                               </pre>
                             </>
                           ) : (
@@ -1514,20 +1583,49 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                 {activeDetailTab === 'response' && (
                   <div className="space-y-3">
                     <div className="rounded-[8px] bg-[#141A24] border border-[#222C3B] overflow-hidden">
-                      <div className="px-3.5 py-2.5 text-[12px] font-semibold text-white border-b border-[#1E2736] flex items-center justify-between">
-                        <span>Body da Resposta (JSON)</span>
-                        <HttpStatusBadge status={activeRecord.httpStatus} withLabel />
+                      <div className="px-3.5 py-2.5 text-[12px] font-semibold text-white border-b border-[#1E2736] flex items-center justify-between bg-[#161D29]">
+                        <div className="flex items-center gap-2">
+                          <span>Body da Resposta (JSON)</span>
+                          {formattedResponseBody && (
+                            <span className="text-[11px] font-normal text-[#8E9BAE]">
+                              ({responseBodyLines.length} {responseBodyLines.length === 1 ? 'linha' : 'linhas'})
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <HttpStatusBadge status={activeRecord.httpStatus} withLabel />
+                          {formattedResponseBody && (
+                            <button
+                              type="button"
+                              onClick={handleCopyResponseBody}
+                              className="px-2 py-0.5 rounded bg-[#1B2331] hover:bg-[#253042] border border-[#2D3A4F] text-[#8E9BAE] hover:text-white text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                              title="Copiar JSON formatado"
+                            >
+                              {copiedResponseBody ? (
+                                <>
+                                  <Check className="w-3 h-3 text-[#22C55E]" />
+                                  <span className="text-[#22C55E]">Copiado</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copiar JSON</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <div className="bg-[#0E131B] p-3 flex font-mono text-[12px] leading-relaxed">
-                        {activeRecord.responseBody ? (
+                        {formattedResponseBody ? (
                           <>
                             <div className="pr-3 select-none text-right text-[#5E6B7E] border-r border-[#1E2736]">
                               {responseBodyLines.map((_, idx) => (
                                 <div key={idx}>{idx + 1}</div>
                               ))}
                             </div>
-                            <pre className="flex-1 pl-3 text-[#4ADE80] overflow-x-auto">
-                              {activeRecord.responseBody}
+                            <pre className="flex-1 pl-3 text-[#4ADE80] overflow-x-auto whitespace-pre">
+                              {formattedResponseBody}
                             </pre>
                           </>
                         ) : (
@@ -1643,11 +1741,20 @@ export const StudioRequestHistoryPage: React.FC<StudioRequestHistoryPageProps> =
                         <span>Parâmetros Recebidos na Requisição</span>
                       </div>
 
-                      {activeRecord.requestBody ? (
+                      {formattedRequestBody ? (
                         <div className="space-y-1">
-                          <div className="text-[11px] text-[#9BA6B5]">Payload / Body JSON:</div>
-                          <pre className="p-2.5 rounded bg-[#0E131B] border border-[#1E2736] font-mono text-[11px] text-[#E2E8F0] overflow-x-auto max-h-[160px]">
-                            {activeRecord.requestBody}
+                          <div className="flex items-center justify-between text-[11px] text-[#9BA6B5]">
+                            <span>Payload / Body JSON:</span>
+                            <button
+                              type="button"
+                              onClick={handleCopyRequestBody}
+                              className="text-[10px] text-[#FF850A] hover:underline cursor-pointer"
+                            >
+                              {copiedRequestBody ? 'Copiado!' : 'Copiar'}
+                            </button>
+                          </div>
+                          <pre className="p-2.5 rounded bg-[#0E131B] border border-[#1E2736] font-mono text-[11px] text-[#E2E8F0] overflow-x-auto max-h-[200px] whitespace-pre">
+                            {formattedRequestBody}
                           </pre>
                         </div>
                       ) : null}
