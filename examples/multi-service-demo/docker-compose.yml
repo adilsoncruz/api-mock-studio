@@ -1,0 +1,82 @@
+version: "3.9"
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: demo-mongodb
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  studio-api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: demo-studio-api
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: "3001"
+      STORAGE_TYPE: "mongodb"
+      MONGODB_URI: "mongodb://mongodb:27017"
+      MONGODB_DB_NAME: "mock_studio"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api1:
+    build:
+      context: ../..
+      dockerfile: examples/multi-service-demo/Dockerfile
+    container_name: demo-api1
+    ports:
+      - "4001:8080"
+    environment:
+      SERVICE_NAME: "api1"
+      STUDIO_URL: "http://studio-api:3001"
+      STUDIO_PROJECT_ID: "proj_demo"
+      API2_URL: "http://api2:8080"
+      API3_URL: "http://api3:8080"
+    depends_on:
+      - studio-api
+      - api2
+      - api3
+    restart: unless-stopped
+
+  api2:
+    build:
+      context: ../..
+      dockerfile: examples/multi-service-demo/Dockerfile
+    container_name: demo-api2
+    ports:
+      - "4002:8080"
+    environment:
+      SERVICE_NAME: "api2"
+      STUDIO_URL: "http://studio-api:3001"
+      STUDIO_PROJECT_ID: "proj_demo"
+      API3_URL: "http://api3:8080"
+    depends_on:
+      - studio-api
+      - api3
+    restart: unless-stopped
+
+  api3:
+    build:
+      context: ../..
+      dockerfile: examples/multi-service-demo/Dockerfile
+    container_name: demo-api3
+    ports:
+      - "4003:8080"
+    environment:
+      SERVICE_NAME: "api3"
+      STUDIO_URL: "http://studio-api:3001"
+      STUDIO_PROJECT_ID: "proj_demo"
+    depends_on:
+      - studio-api
+    restart: unless-stopped

@@ -1,0 +1,28 @@
+proxy:
+  id: proxy-ecommerce-dev
+  studio:
+    url: http://localhost:3001
+    syncInterval: 3s
+
+  project:
+    id: proj_demo
+
+  listeners:
+    ingress:
+      enabled: true
+      address: ":8090"
+      upstream: "http://localhost:8081"
+
+    egress:
+      enabled: true
+      address: ":8085"
+      tls:
+        mitm:
+          enabled: true
+          caDir: "./certs"
+          hosts:
+            - "*"
+
+  context:
+    scenarioHeader: "X-Scenario-Id"
+    defaultScenarioId: ""

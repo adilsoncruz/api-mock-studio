@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="100%" height="100%" style="background:#0b1120; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <!-- Background Glow & Card Gradients -->
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.95"/>
+    </linearGradient>
+
+    <linearGradient id="containerBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="50%" stop-color="#0d9488"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+
+    <!-- Filters -->
+    <filter id="softGlow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+
+    <!-- Arrow Markers -->
+    <marker id="arr-cyan" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arr-emerald" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arr-muted" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <!-- ========================================================================= -->
+  <!-- MAIN TITLE (Exact matching style)                                         -->
+  <!-- ========================================================================= -->
+  <text x="640" y="58" font-size="34" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="-0.5">Mock Proxy (Outbound Integration Mock Flow)</text>
+
+  <!-- ========================================================================= -->
+  <!-- LEFT CARD: Caller / Client                                                -->
+  <!-- ========================================================================= -->
+  <g transform="translate(50, 240)" filter="url(#softGlow)">
+    <rect width="160" height="170" rx="16" fill="#132039" stroke="#1d4ed8" stroke-width="1.5"/>
+    
+    <!-- Terminal Icon -->
+    <rect x="62" y="30" width="36" height="26" rx="5" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
+    <text x="69" y="47" font-size="12" font-weight="bold" fill="#38bdf8">&gt;_</text>
+
+    <text x="80" y="90" font-size="16" font-weight="700" fill="#f8fafc" text-anchor="middle">Caller / Client</text>
+    <text x="80" y="112" font-size="12" fill="#94a3b8" text-anchor="middle">HTTP Request</text>
+
+    <rect x="25" y="126" width="110" height="24" rx="12" fill="#1e293b"/>
+    <text x="80" y="142" font-size="10" font-weight="600" fill="#94a3b8" text-anchor="middle">No Scenario Header</text>
+  </g>
+
+  <!-- Arrow: Client -> Ingress -->
+  <path d="M 210 300 L 375 300" fill="none" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arr-cyan)"/>
+  <text x="290" y="285" font-size="12" font-weight="600" fill="#e2e8f0" text-anchor="middle">HTTP Request</text>
+  <text x="290" y="318" font-size="11" fill="#64748b" text-anchor="middle">(Standard Call)</text>
+
+  <!-- ========================================================================= -->
+  <!-- CENTER BOX: Microservice Container (mock-proxy wrap)                      -->
+  <!-- ========================================================================= -->
+  <g transform="translate(365, 120)" filter="url(#softGlow)">
+    <!-- Container Outline -->
+    <rect width="585" height="375" rx="18" fill="#0b172b" stroke="url(#containerBorder)" stroke-width="1.8"/>
+    <text x="292" y="35" font-size="15" font-weight="700" fill="#f8fafc" text-anchor="middle">Microservice Container (mock-proxy wrap)</text>
+
+    <!-- 1. INGRESS PROXY (Top Left inside container) -->
+    <g transform="translate(25, 60)">
+      <rect width="235" height="120" rx="14" fill="#132039" stroke="#1d4ed8" stroke-width="1.5"/>
+      <text x="117" y="34" font-size="15" font-weight="700" fill="#f8fafc" text-anchor="middle">Ingress Proxy</text>
+      
+      <rect x="25" y="48" width="185" height="24" rx="12" fill="#0f172a" stroke="#0284c7" stroke-width="0.8"/>
+      <text x="117" y="64" font-size="11" font-weight="600" fill="#38bdf8" text-anchor="middle">:8080 HTTP / :443 HTTPS</text>
+      
+      <text x="117" y="98" font-size="11" fill="#94a3b8" text-anchor="middle">No Ingress Mock -&gt;</text>
+      <text x="117" y="112" font-size="11" font-weight="600" fill="#38bdf8" text-anchor="middle">Pass-through</text>
+    </g>
+
+    <!-- Arrow: Ingress -> Application Code -->
+    <path d="M 260 120 L 310 120" fill="none" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arr-cyan)"/>
+    <text x="285" y="142" font-size="10" fill="#94a3b8" text-anchor="middle">Forward</text>
+
+    <!-- 2. APPLICATION CODE (Top Right inside container) -->
+    <g transform="translate(310, 60)">
+      <rect width="250" height="120" rx="14" fill="#062e26" stroke="#059669" stroke-width="1.5"/>
+      <text x="125" y="34" font-size="15" font-weight="700" fill="#f8fafc" text-anchor="middle">Application Code (:8081)</text>
+      <text x="125" y="58" font-size="11" fill="#a7f3d0" text-anchor="middle">Node / Java / Python / Go (Zero SDK)</text>
+
+      <rect x="20" y="74" width="210" height="26" rx="6" fill="#022c22" stroke="#047857" stroke-width="0.8"/>
+      <text x="125" y="91" font-size="11" font-weight="bold" font-family="monospace" fill="#fef08a" text-anchor="middle">HTTP_PROXY=http://127.0.0.1:8085</text>
+    </g>
+
+    <!-- Arrow: Application Code -> Egress Proxy (Outbound Calls) -->
+    <path d="M 435 180 L 435 240" fill="none" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arr-cyan)"/>
+    <text x="445" y="215" font-size="11" font-weight="600" fill="#e2e8f0">Outbound Calls</text>
+
+    <!-- 3. EGRESS PROXY (Bottom Right inside container) -->
+    <g transform="translate(310, 240)">
+      <rect width="250" height="110" rx="14" fill="#0f2b38" stroke="#0d9488" stroke-width="1.5"/>
+      <text x="125" y="32" font-size="15" font-weight="700" fill="#f8fafc" text-anchor="middle">Egress Proxy</text>
+
+      <rect x="40" y="44" width="170" height="24" rx="12" fill="#042f2e" stroke="#14b8a6" stroke-width="0.8"/>
+      <text x="125" y="60" font-size="11" font-weight="bold" fill="#2dd4bf" text-anchor="middle">:8085 HTTP_PROXY</text>
+
+      <text x="125" y="92" font-size="11" fill="#99f6e4" text-anchor="middle">Intercepts &amp; Matches Mock</text>
+    </g>
+
+    <!-- Curved Arrow: Egress Proxy -> Application Code (Mock Response Return) -->
+    <path d="M 310 295 C 240 295 240 215 310 155" fill="none" stroke="#fbbf24" stroke-width="2.5" marker-end="url(#arr-amber)"/>
+    <text x="215" y="225" font-size="11" font-weight="700" fill="#fbbf24" text-anchor="middle">Route / Host Match</text>
+    <text x="215" y="242" font-size="11" font-weight="700" fill="#fbbf24" text-anchor="middle">-&gt; Return Mock</text>
+  </g>
+
+  <!-- Arrow: Egress Proxy -> Real Downstream Services (No Match Fallback) -->
+  <path d="M 925 410 L 1025 410" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arr-emerald)"/>
+  <text x="975" y="395" font-size="11" font-weight="600" fill="#e2e8f0" text-anchor="middle">No Match -&gt;</text>
+  <text x="975" y="428" font-size="11" fill="#94a3b8" text-anchor="middle">Real APIs</text>
+
+  <!-- ========================================================================= -->
+  <!-- RIGHT CARD: Real Downstream Services                                      -->
+  <!-- ========================================================================= -->
+  <g transform="translate(1025, 290)" filter="url(#softGlow)">
+    <rect width="180" height="170" rx="16" fill="#0d2331" stroke="#0e7490" stroke-width="1.5"/>
+
+    <!-- Cloud + API Cog Icons -->
+    <g transform="translate(58, 26)">
+      <path d="M 12 18 C 12 13 16 9 21 9 C 25 9 28 11 29 14 C 31 13 33 13 35 14 C 38 16 39 19 38 22 C 41 23 43 26 42 29 C 41 32 38 34 35 34 L 14 34 C 9 34 5 30 5 26 C 5 22 8 19 12 18 Z" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+      <circle cx="50" cy="24" r="8" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+    </g>
+
+    <text x="90" y="85" font-size="15" font-weight="700" fill="#f8fafc" text-anchor="middle">Real Downstream</text>
+    <text x="90" y="105" font-size="15" font-weight="700" fill="#f8fafc" text-anchor="middle">Services</text>
+
+    <text x="90" y="132" font-size="11" fill="#94a3b8" text-anchor="middle">Payment Gateways,</text>
+    <text x="90" y="148" font-size="11" fill="#94a3b8" text-anchor="middle">External APIs</text>
+  </g>
+
+  <!-- ========================================================================= -->
+  <!-- BOTTOM BOX: Mock Configuration Sources (In-Memory Cache)                  -->
+  <!-- ========================================================================= -->
+  <g transform="translate(365, 535)" filter="url(#softGlow)">
+    <rect width="585" height="145" rx="18" fill="#0b172b" stroke="#1e3a5f" stroke-width="1.5"/>
+    <text x="292" y="32" font-size="14" font-weight="700" fill="#f8fafc" text-anchor="middle">Mock Configuration Sources (In-Memory Cache)</text>
+
+    <!-- Source 1: Local File -->
+    <g transform="translate(25, 48)">
+      <rect width="250" height="75" rx="12" fill="#132039" stroke="#1d4ed8" stroke-width="1"/>
+      <text x="125" y="32" font-size="13" font-weight="700" fill="#f8fafc" text-anchor="middle">Local File (mocks.json)</text>
+      
+      <rect x="75" y="44" width="100" height="20" rx="10" fill="#0f172a"/>
+      <text x="125" y="58" font-size="10" fill="#93c5fd" text-anchor="middle">Local Dev</text>
+    </g>
+
+    <!-- Source 2: AWS SSM -->
+    <g transform="translate(310, 48)">
+      <rect width="250" height="75" rx="12" fill="#062e26" stroke="#059669" stroke-width="1"/>
+      <text x="125" y="28" font-size="12" font-weight="700" fill="#f8fafc" text-anchor="middle">AWS SSM Parameter Store</text>
+      <text x="125" y="44" font-size="10" font-family="monospace" fill="#a7f3d0" text-anchor="middle">(/apps/{service}/mocks)</text>
+
+      <rect x="55" y="50" width="140" height="18" rx="9" fill="#022c22"/>
+      <text x="125" y="63" font-size="10" fill="#6ee7b7" text-anchor="middle">Staging / Homologation</text>
+    </g>
+  </g>
+
+  <!-- Dashed Arrows: Sources -> Egress & Ingress Memory -->
+  <path d="M 500 535 L 500 495" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4,4"/>
+  <path d="M 770 535 L 770 495" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="4,4"/>
+</svg>

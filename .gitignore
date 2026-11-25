@@ -1,0 +1,13 @@
+node_modules/
+__pycache__/
+.venv/
+dist/
+target/
+
+api/bin/
+proxy/bin/
+
+# MITM temporary certs
+proxy/certs/
+certs/
+

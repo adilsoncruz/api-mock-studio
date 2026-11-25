@@ -1,0 +1,85 @@
+networks:
+  mock-network:
+    driver: bridge
+
+services:
+  studio-api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    container_name: studio-api
+    ports:
+      - "3001:80"
+    environment:
+      PORT: "80"
+      STORAGE_TYPE: "dynamodb"
+      DYNAMODB_TABLE: "scenario_mock_platform"
+      AWS_REGION: "us-east-1"
+    networks:
+      mock-network:
+        aliases:
+          - mock-studio.empresa.interno
+    restart: unless-stopped
+
+  servico-pagamentos:
+    build:
+      context: ../..
+      dockerfile: examples/multi-service-demo/Dockerfile
+    container_name: servico-pagamentos
+    ports:
+      - "4003:80"
+    environment:
+      SERVICE_NAME: "pagamentos"
+      STUDIO_URL: "http://mock-studio.empresa.interno"
+      STUDIO_PROJECT_ID: "proj_demo"
+    depends_on:
+      - studio-api
+    networks:
+      mock-network:
+        aliases:
+          - pagamentos.empresa.interno
+    restart: unless-stopped
+
+  servico-estoque:
+    build:
+      context: ../..
+      dockerfile: examples/multi-service-demo/Dockerfile
+    container_name: servico-estoque
+    ports:
+      - "4002:80"
+    environment:
+      SERVICE_NAME: "estoque"
+      STUDIO_URL: "http://mock-studio.empresa.interno"
+      STUDIO_PROJECT_ID: "proj_demo"
+      API3_URL: "http://pagamentos.empresa.interno"
+    depends_on:
+      - studio-api
+      - servico-pagamentos
+    networks:
+      mock-network:
+        aliases:
+          - estoque.empresa.interno
+    restart: unless-stopped
+
+  servico-checkout:
+    build:
+      context: ../..
+      dockerfile: examples/multi-service-demo/Dockerfile
+    container_name: servico-checkout
+    ports:
+      - "4001:80"
+    environment:
+      SERVICE_NAME: "checkout"
+      STUDIO_URL: "http://mock-studio.empresa.interno"
+      STUDIO_PROJECT_ID: "proj_demo"
+      API2_URL: "http://estoque.empresa.interno"
+      API3_URL: "http://pagamentos.empresa.interno"
+    depends_on:
+      - studio-api
+      - servico-estoque
+      - servico-pagamentos
+    networks:
+      mock-network:
+        aliases:
+          - checkout.empresa.interno
+    restart: unless-stopped

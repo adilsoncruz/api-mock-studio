@@ -1,0 +1,10 @@
+# Configuração local do Mock Proxy para Go HTTP
+mock:
+  enabled: true                    # Em produção: altere para false para bypass nativo
+  studioUrl: "http://localhost:3001"
+  projectId: "proj_demo"
+  ingress:
+    publicPort: 3000               # Porta pública chamada pelos clientes
+    appPort: 3001                  # Porta interna da aplicação Go
+  egress:
+    port: 8085                     # Interceptação de saída via HTTP_PROXY

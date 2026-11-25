@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="100%" height="100%" style="background:#0f172a; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+  <defs>
+    <!-- Gradients -->
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="proxyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="appGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="sourceGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+    <linearGradient id="mockGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+
+    <!-- Filters for Glow / Shadow -->
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+
+    <!-- Markers -->
+    <marker id="arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+  </defs>
+
+  <!-- Title Banner -->
+  <g transform="translate(60, 40)">
+    <text x="0" y="0" font-size="28" font-weight="bold" fill="#f8fafc">Mock Proxy — Arquitetura Zero-SDK Orientada a Cenários</text>
+    <text x="0" y="24" font-size="14" fill="#94a3b8">Isolamento determinístico por cenário (X-Scenario-Id) com suporte 100% Local e AWS SSM</text>
+  </g>
+
+  <!-- 1. CALLER / CLIENT (Left) -->
+  <g transform="translate(60, 110)" filter="url(#shadow)">
+    <rect width="220" height="200" rx="12" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+    <rect width="220" height="40" rx="12" fill="#334155"/>
+    <text x="110" y="25" font-size="14" font-weight="bold" fill="#f8fafc" text-anchor="middle">CLIENTE / TESTES E2E</text>
+    
+    <text x="20" y="75" font-size="13" font-weight="600" fill="#e2e8f0">Chamada HTTP de Entrada</text>
+    <text x="20" y="98" font-size="12" font-mono="true" fill="#38bdf8">POST /pagamentos/autorizar</text>
+    
+    <rect x="15" y="115" width="190" height="65" rx="6" fill="#0f172a" stroke="#1e293b"/>
+    <text x="25" y="135" font-size="11" fill="#94a3b8">Headers de Controle:</text>
+    <text x="25" y="152" font-size="11" font-weight="bold" fill="#38bdf8">X-Scenario-Id: <tspan fill="#f1f5f9">cenario_compra</tspan></text>
+    <text x="25" y="168" font-size="11" font-weight="bold" fill="#94a3b8">X-Trace-Id: <tspan fill="#cbd5e1">trace-8f92a</tspan></text>
+  </g>
+
+  <!-- 2. MICROSERVICE CONTAINER (Center Big Box) -->
+  <g transform="translate(340, 100)" filter="url(#shadow)">
+    <!-- Container Outline -->
+    <rect width="520" height="460" rx="16" fill="#1e293b" stroke="#475569" stroke-width="2" stroke-dasharray="6,4"/>
+    
+    <!-- Container Header Badge -->
+    <rect x="20" y="16" width="340" height="28" rx="6" fill="#334155"/>
+    <text x="32" y="35" font-size="13" font-weight="bold" fill="#38bdf8">CONTAINER DO MICROSSERVIÇO (mock-proxy wrap)</text>
+
+    <!-- 2.1 Ingress Proxy Sub-box -->
+    <g transform="translate(30, 60)">
+      <rect width="460" height="100" rx="10" fill="#0f172a" stroke="#2563eb" stroke-width="1.5"/>
+      <rect x="0" y="0" width="460" height="30" rx="10" fill="#1e3a8a"/>
+      <text x="15" y="20" font-size="12" font-weight="bold" fill="#93c5fd">INGRESS PROXY (:8080 HTTP / :443 HTTPS TLS)</text>
+      <text x="15" y="52" font-size="12" fill="#e2e8f0">• Intercepta a porta pública oficial</text>
+      <text x="15" y="70" font-size="12" fill="#e2e8f0">• Avalia <tspan fill="#38bdf8" font-weight="bold">X-Scenario-Id</tspan> no motor em memória</text>
+      <text x="15" y="88" font-size="11" fill="#94a3b8">Se bater regra ──► Responde Mock imediato (sem tocar no app)</text>
+    </g>
+
+    <!-- 2.2 Application Code Sub-box -->
+    <g transform="translate(30, 195)">
+      <rect width="460" height="95" rx="10" fill="#064e3b" stroke="#059669" stroke-width="1.5"/>
+      <rect x="0" y="0" width="460" height="30" rx="10" fill="#047857"/>
+      <text x="15" y="20" font-size="12" font-weight="bold" fill="#a7f3d0">APLICAÇÃO DO TIME (:8081) — ZERO SDK</text>
+      <text x="15" y="50" font-size="12" fill="#ecfdf5">• Código padrão (Node.js, Java Spring, Python, Go, C#)</text>
+      <text x="15" y="68" font-size="12" fill="#ecfdf5">• Envelopada com: <tspan fill="#fef08a" font-weight="bold">HTTP_PROXY=http://127.0.0.1:8085</tspan></text>
+      <text x="15" y="85" font-size="11" fill="#a7f3d0">Todas as chamadas para APIs externas passam pelo proxy de saída</text>
+    </g>
+
+    <!-- 2.3 Egress Proxy Sub-box -->
+    <g transform="translate(30, 325)">
+      <rect width="460" height="105" rx="10" fill="#0f172a" stroke="#2563eb" stroke-width="1.5"/>
+      <rect x="0" y="0" width="460" height="30" rx="10" fill="#1e3a8a"/>
+      <text x="15" y="20" font-size="12" font-weight="bold" fill="#93c5fd">EGRESS FORWARD PROXY (:8085 HTTP_PROXY)</text>
+      <text x="15" y="52" font-size="12" fill="#e2e8f0">• Intercepta requisições downstream de saída</text>
+      <text x="15" y="70" font-size="12" fill="#e2e8f0">• Matching por <tspan fill="#38bdf8" font-weight="bold">Cenário + Método + Path + TargetHost</tspan></text>
+      <text x="15" y="90" font-size="11" fill="#fbbf24">Mock Encontrado: Retorna Mock simulado (ex: Gateway, Antifraude)</text>
+    </g>
+  </g>
+
+  <!-- 3. REAL DOWNSTREAM APIS (Right) -->
+  <g transform="translate(930, 340)" filter="url(#shadow)">
+    <rect width="210" height="140" rx="12" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+    <rect width="210" height="36" rx="12" fill="#334155"/>
+    <text x="105" y="23" font-size="13" font-weight="bold" fill="#f8fafc" text-anchor="middle">APIS EXTERNAS REAIS</text>
+    <text x="20" y="65" font-size="12" fill="#cbd5e1">• Gateways de Pagamento</text>
+    <text x="20" y="88" font-size="12" fill="#cbd5e1">• Serviços de Consulta</text>
+    <text x="20" y="115" font-size="11" fill="#94a3b8">Chamadas sem mock continuam funcionando normalmente</text>
+  </g>
+
+  <!-- 4. SOURCES OF MOCKS (Bottom Center) -->
+  <g transform="translate(340, 600)" filter="url(#shadow)">
+    <rect width="520" height="150" rx="14" fill="#1e293b" stroke="#7c3aed" stroke-width="2"/>
+    <rect width="520" height="36" rx="14" fill="#5b21b6"/>
+    <text x="260" y="23" font-size="13" font-weight="bold" fill="#ede9fe" text-anchor="middle">FONTES DE CONFIGURAÇÃO (CACHE ATÔMICO EM MEMÓRIA)</text>
+
+    <!-- Source 1: Local File -->
+    <g transform="translate(25, 52)">
+      <rect width="220" height="80" rx="8" fill="#0f172a" stroke="#6d28d9"/>
+      <text x="15" y="24" font-size="12" font-weight="bold" fill="#c4b5fd">1. Arquivo Local (Offline)</text>
+      <text x="15" y="44" font-size="11" fill="#94a3b8">Flag: <tspan fill="#f1f5f9" font-family="monospace">-f mocks.json</tspan></text>
+      <text x="15" y="62" font-size="11" fill="#a78bfa">Para o dev rodar na máquina sem internet e sem infraestrutura</text>
+    </g>
+
+    <!-- Source 2: AWS SSM -->
+    <g transform="translate(275, 52)">
+      <rect width="220" height="80" rx="8" fill="#0f172a" stroke="#6d28d9"/>
+      <text x="15" y="24" font-size="12" font-weight="bold" fill="#c4b5fd">2. AWS SSM Parameter Store</text>
+      <text x="15" y="44" font-size="11" fill="#94a3b8">Chave: <tspan fill="#f1f5f9" font-family="monospace">/apps/{svc}/mocks</tspan></text>
+      <text x="15" y="62" font-size="11" fill="#a78bfa">Para homologação: squad altera mocks sem novo deploy</text>
+    </g>
+  </g>
+
+  <!-- CONNECTING ARROWS -->
+
+  <!-- Client to Ingress -->
+  <path d="M 280 180 L 370 180" fill="none" stroke="#38bdf8" stroke-width="3" marker-end="url(#arrow)"/>
+  
+  <!-- Ingress to Mock Direct Return -->
+  <path d="M 370 145 C 320 145 320 120 280 120" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4,4" marker-end="url(#arrow-orange)"/>
+  <text x="325" y="110" font-size="10" font-weight="bold" fill="#fbbf24" text-anchor="middle">Mock Return</text>
+
+  <!-- Ingress to App (Pass-through) -->
+  <path d="M 600 220 L 600 255" fill="none" stroke="#34d399" stroke-width="3" marker-end="url(#arrow-green)"/>
+  <text x="608" y="242" font-size="10" fill="#a7f3d0">Real Request (:8081)</text>
+
+  <!-- App to Egress -->
+  <path d="M 600 350 L 600 385" fill="none" stroke="#fde047" stroke-width="3" marker-end="url(#arrow-orange)"/>
+  <text x="608" y="372" font-size="10" fill="#fde047">HTTP_PROXY</text>
+
+  <!-- Egress to Downstream Real -->
+  <path d="M 830 435 L 930 435" fill="none" stroke="#94a3b8" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="880" y="425" font-size="10" fill="#cbd5e1" text-anchor="middle">Sem Mock</text>
+
+  <!-- Egress to App Return Mock -->
+  <path d="M 450 385 L 450 350" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4,4" marker-end="url(#arrow-orange)"/>
+  <text x="445" y="372" font-size="10" fill="#fbbf24" text-anchor="end">Mock Resp</text>
+
+  <!-- Config Sources to Container Memory -->
+  <path d="M 600 600 L 600 560" fill="none" stroke="#a78bfa" stroke-width="3" stroke-dasharray="4,4" marker-end="url(#arrow-purple)"/>
+  <text x="610" y="583" font-size="10" font-weight="bold" fill="#c4b5fd">Carga Atômica em Memória</text>
+</svg>

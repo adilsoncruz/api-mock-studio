@@ -1,0 +1,20 @@
+[
+  {
+    "id": "standalone-mock-01",
+    "name": "Teste Pagamento Offline",
+    "scenarioId": "cenario_pagamento",
+    "method": "POST",
+    "endpoint": "/pagamentos/autorizar",
+    "status": "ACTIVE",
+    "priority": 1,
+    "matchingGroups": [],
+    "response": {
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "{\"status\":\"APROVADO\",\"transacaoId\":\"tx_offline_999\"}",
+      "delayMs": 10
+    }
+  }
+]

@@ -1,127 +1,266 @@
-# Scenario Mocking Platform
+# Mock Proxy (Zero-SDK Transparent Proxy)
 
-Plataforma corporativa de **Mocking Orientado a Cenários (Scenario-Driven API Mocking)** para testes integrados, homologação determinística e simulação de dependências distribuídas em arquiteturas de microsserviços.
+Proxy de alta performance em Go para **intercepção e simulação de APIs orientada a cenários (`X-Scenario-Id`) ou por rota padrão**.
 
----
-
-## Visão Geral
-
-Em ambientes de microsserviços complexos, testar fluxos de ponta a ponta (como aprovação de PIX, antifraude, cálculo de frete ou falhas intermitentes de parceiros) costuma ser frágil devido à instabilidade de ambientes de terceiros e massa de dados compartilhada.
-
-A **Scenario Mocking Platform** resolve esse problema sem exigir alterações nas URLs de integração dos serviços:
-1. **Propagação de Contexto Inbound (`x-mock-scenario-id`)**: A requisição de entrada recebe o cabeçalho indicando qual cenário de teste está ativo.
-2. **Interceptação Outbound Transparente via SDK**: Em cada chamada HTTP que a API faz para serviços externos ou internos, o SDK intercepta a requisição e consulta o motor de resolução (`/resolve`).
-3. **Decisão Inteligente (`MOCKED` vs `REAL_PASSTHROUGH`)**:
-   - Se houver um mock correspondente no cenário ativo (avaliado por Host, Método, Path, Headers, Query Params e JSONPath no Body), o SDK retorna a resposta simulada imediatamente (com interpolação dinâmica de variáveis).
-   - Caso contrário, a chamada segue normalmente para o serviço real de destino (`REAL_PASSTHROUGH`).
-4. **Rastreabilidade Completa (Execution History)**: Cada requisição de entrada e todas as integrações de saída (mockadas ou reais) são registradas na telemetria de execução para auditoria e depuração visual.
+Desenvolvido para squads simularem integrações externas e dependências distribuídas **sem instalar SDKs, sem banco de dados (MongoDB/DynamoDB) e sem depender de aprovações de infraestrutura**.
 
 ---
 
-## Estrutura do Repositório (Monorepo)
+## 🎯 Por que esta versão?
 
-```text
-├── README.md                        # Documentação geral da plataforma
-├── package.json                     # Scripts unificados de desenvolvimento, build e testes
-├── tool/                            # Web Studio & Control Plane (React 19 + Vite + Express + MongoDB)
-│   ├── README.md                    # Documentação detalhada do App Web (Studio)
-│   ├── server.ts                    # Servidor Express + API Studio + Proxy para Go Engine
-│   ├── studioApi.ts                 # Rotas de Projetos, Catálogo de APIs, Cenários, Execuções e Auth
-│   └── src/                         # Interface visual (Dashboard, Cenários, Mocks, Simulator, Ctrl+K)
-├── api/                             # Motor de Resolução de Alta Performance em Go (Go 1.22)
-│   ├── README.md                    # Documentação da API Go e algoritmos de resolução
-│   ├── Dockerfile                   # Build multi-stage para produção (Alpine + non-root)
-│   ├── docker-compose.yml           # Stack containerizada (Go API + DynamoDB Local + Redis)
-│   ├── cmd/server/                  # Entrypoint HTTP e testes E2E
-│   └── internal/                    # Domínio, Resolver determinístico, Direct Engine e DynamoDB
-├── sdks/                            # SDKs de Interceptação Inbound/Outbound
-│   ├── README.md                    # Guia arquitetural dos SDKs
-│   ├── node-restify/                # SDK para Node.js / Restify / Express + Fetch/HTTP
-│   ├── go-http/                     # SDK para Go (Middleware + http.RoundTripper)
-│   ├── kotlin-spring/               # SDK para Kotlin / Spring Boot 3 (RestClient + WebClient)
-│   └── java-spring/                 # SDK para Java 17+ / Spring Boot (RestTemplate + Feign)
-└── examples/                        # Projetos de exemplo consumindo os SDKs com testes integrados
-    ├── node-checkout-api/           # Exemplo Node.js + testes automatizados
-    ├── go-order-api/                # Exemplo Go + testes automatizados
-    ├── kotlin-spring-payment-api/   # Exemplo Kotlin Spring Boot + testes JUnit 5
-    └── java-spring-shipping-api/    # Exemplo Java Spring Boot + testes JUnit 5
+* **Zero SDK:** Nenhuma dependência ou biblioteca proprietária instalada no seu código (Node.js, Java, Python, Go, C#, PHP).
+* **Zero Banco de Dados:** Não precisa de MongoDB nem DynamoDB. O proxy mantém cache atômico em memória.
+* **100% Local ou AWS SSM:** Mocks gerenciados via arquivo local no repositório (`mocks.json`) ou via AWS SSM Parameter Store em homologação.
+* **Transparência de Rede:** Intercepta a porta pública oficial (**Ingress na `:8080` / `:443`**) e redireciona saídas (**Egress via `HTTP_PROXY=:8085`**).
+* **Bypass de Produção:** Com `MOCK_ENABLED=false`, o proxy não sobe e a aplicação assume a porta pública diretamente sem overhead.
+
+---
+
+## 🏗️ Como Funciona a Arquitetura
+
+O proxy roda encapsulando a sua aplicação no mesmo processo ou container através do **Port-Shift Ingress Wrapper**:
+
+![Mock Proxy Architecture](docs/architecture-diagram.png)
+
+1. **Ingress Proxy (`:8080` / `:443`):** Recebe as requisições públicas de entrada. Se a rota de entrada for mockada, responde direto; se não, encaminha para a porta interna `:8081`.
+2. **Aplicação (:8081):** Seu código roda sem nenhuma alteração, recebendo automaticamente a variável `HTTP_PROXY=http://127.0.0.1:8085`.
+3. **Egress Proxy (:8085):** Intercepta todas as chamadas HTTP/HTTPS que a sua aplicação faz para APIs externas ou dependências internas.
+
+---
+
+## 🔄 Fluxo de Interceptação de Integrações
+
+Quando a sua aplicação chama uma API externa (ex.: Gateway de Pagamento, Antifraude, Consulta de CEP), o Egress intercepta a saída e resolve o mock:
+
+![Fluxo de Interceptação de Integrações](docs/internal-integrations-mock.png)
+
+* **Com Cenário (`X-Scenario-Id`):** Se a requisição trouxer o header de cenário (ex.: `cenario_compra`), o Egress entrega o mock específico cadastrado para aquele cenário.
+* **Sem Cenário (Mock de Rotina):** Se não houver header, o Egress avalia o mock padrão da rota (`defaultScenarioId: "padrao"`), permitindo rodar e testar sem depender de VPN ou serviços externos no ar.
+* **Sem Mock Cadastrado:** Se a rota chamada não tiver mock, a requisição segue normalmente para a API real externa.
+
+---
+
+## 📦 Como Usar na Squad
+
+### 1. No Desenvolvimento Local (Arquivo `mocks.json`)
+
+Crie o arquivo de mocks na raiz do seu projeto:
+
+```json
+[
+  {
+    "id": "mock-pagamento-autorizado",
+    "name": "Autorização de Pagamento",
+    "scenarioId": "padrao",
+    "method": "POST",
+    "endpoint": "/pagamentos/autorizar",
+    "status": "ACTIVE",
+    "response": {
+      "status": 201,
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "{\"status\":\"APROVADO\",\"transacaoId\":\"tx_999\"}",
+      "delayMs": 10
+    }
+  }
+]
 ```
 
----
-
-## Arquitetura do Fluxo de Execução
-
-```text
-[Cliente / Teste E2E]
-       │
-       │ 1. POST /checkout (Header: x-mock-scenario-id: scn_checkout_pix)
-       ▼
-┌─────────────────────────────────────────────────────────────────┐
-│ Microsserviço da Aplicação + Scenario Mock SDK                  │
-│                                                                 │
-│  • Filtro Inbound captura x-mock-scenario-id e request inicial  │
-│  • Fluxo de negócio chama API de Pagamentos e API de Antifraude │
-│  • Interceptor Outbound consulta POST /resolve no Mock Engine   │
-│    ├─ Match encontrado  ──► Retorna Mock (201 Created PIX)      │
-│    └─ Sem match (Miss)  ──► Segue chamada HTTP Real             │
-│  • Ao finalizar, envia telemetria completa para /executions     │
-└─────────────────────────────────────────────────────────────────┘
-       │                                          │
-       ▼ 2. POST /resolve                         ▼ 3. POST /api/studio/executions
-┌──────────────────────────────┐         ┌────────────────────────────────┐
-│ Go Mock Engine (:8080)       │         │ Web Studio & Control Plane     │
-│ • Specificity & Priority     │         │ • Catálogo de APIs e Projetos  │
-│ • JSONPath Body Matching     │         │ • Gestão de Cenários e Mocks   │
-│ • Dynamic Interpolation      │         │ • Histórico de Execuções       │
-└──────────────────────────────┘         └────────────────────────────────┘
-```
-
----
-
-## Como Executar Rapidamente
-
-### 1. Iniciar o Web Studio App (Frontend + Backend Control Plane)
+Suba sua aplicação envelopada pelo proxy no terminal:
 
 ```bash
-# Instalar dependências
-npm install
+# Node.js
+mock-proxy wrap -f mocks.json -- npm run dev
 
-# Iniciar em modo desenvolvimento na porta 3000
-npm run dev
-```
-Acesse `http://localhost:3000`.
+# Java / Spring Boot
+mock-proxy wrap -f mocks.json -- java -jar target/app.jar
 
-### 2. Executar a API Go via Docker
+# Python
+mock-proxy wrap -f mocks.json -- uvicorn main:app --port 8081
 
-```bash
-cd api
-
-# Subir apenas a API Go
-docker build -t scenario-mock-api:latest .
-docker run -p 8080:8080 scenario-mock-api:latest
-
-# Ou subir a stack completa (API Go + DynamoDB Local + Redis)
-docker compose up --build
-```
-
-### 3. Executar os Testes Automatizados
-
-```bash
-# Testes do SDK Node.js e projeto de exemplo (node-checkout-api)
-npm test
-
-# Testes unitários e E2E da API Go (requer Go 1.22+ ou via Docker build)
-cd api && go test -v ./...
+# Go
+mock-proxy wrap -f mocks.json -- ./bin/meu-servico
 ```
 
 ---
 
-## Documentação por Módulo
+### 2. No Dockerfile (Instalação Open Source One-Liner com Trava de Branch)
 
-- **[Web Studio App (`/tool/README.md`)](./tool/README.md)**: Interface visual, Projetos & Catálogo de APIs, Busca Global (`Ctrl+K`), Histórico de Execuções, variáveis de ambiente e coleções do MongoDB.
-- **[Go Mock Engine API (`/api/README.md`)](./api/README.md)**: Endpoints REST, algoritmo de pontuação de especificidade, interpolação dinâmica e Docker.
-- **[SDKs de Integração (`/sdks/README.md`)](./sdks/README.md)**: Como instrumentar microsserviços em Node.js, Go, Kotlin e Java.
-  - [SDK Node.js / Restify / Express](./sdks/node-restify/README.md)
-  - [SDK Go `net/http`](./sdks/go-http/README.md)
-  - [SDK Kotlin / Spring Boot](./sdks/kotlin-spring/README.md)
-  - [SDK Java / Spring Boot](./sdks/java-spring/README.md)
+Como o projeto é Open Source e os desenvolvedores **não controlam a linha de comando do `docker build` no CI corporativo**, a instalação é feita através de um script oficial versionado no GitHub (`install.sh`).
+
+O script detecta automaticamente a **arquitetura (x86_64 / ARM64)** e a **branch do Git**:
+* Se for branch de **Produção, Release ou Hotfix** (`main`, `master`, `release/*`, `hotfix/*`): o instalador **apaga o `mocks.json`**, não baixa o binário e sai imediatamente. A imagem de release vai para produção 100% pura.
+* Se for branch de **Homologação ou Feature** (`develop`, `feature/*`): o instalador baixa o binário oficial compatível com a arquitetura e mantém o `mocks.json`.
+
+#### No `Dockerfile` da Aplicação (Uma única linha):
+```dockerfile
+FROM node:20-alpine # ou openjdk:17, python:3.11, golang:1.22
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm install --production
+COPY . .
+
+# Instalador oficial Open Source (One-liner seguro com trava de branch)
+RUN curl -fsSL https://raw.githubusercontent.com/scenario-mock-platform/mock-proxy/v1/install.sh | sh
+
+EXPOSE 8080
+ENTRYPOINT ["/bin/sh", "-c", "if [ -f /usr/local/bin/mock-proxy ]; then exec mock-proxy wrap -f mocks.json -- node server.js; else exec node server.js; fi"]
+```
+
+---
+
+### 3. Em Homologação / Staging (AWS SSM Parameter Store)
+
+Em ambientes compartilhados, a squad pode alterar os mocks **sem precisar de novo commit, build ou deploy de imagem**:
+
+1. Configure as variáveis no Deployment/Task:
+   ```yaml
+   env:
+     - name: SSM_SERVICE
+       value: "pagamentos"
+     - name: AWS_REGION
+       value: "us-east-1"
+   ```
+2. O proxy busca e sincroniza periodicamente os mocks em: `/apps/pagamentos/mocks`.
+3. Para atualizar os mocks, basta atualizar o parâmetro via AWS CLI:
+   ```bash
+   aws ssm put-parameter \
+     --name "/apps/pagamentos/mocks" \
+     --type "String" \
+     --value file://mocks.json \
+     --overwrite
+   ```
+   * O proxy atualiza o cache em memória automaticamente em até 30 segundos.
+
+---
+
+### 4. Em Produção (Bypass Automático)
+
+Para desligar o proxy ao promover a imagem para produção:
+```yaml
+env:
+  - name: MOCK_ENABLED
+    value: "false"
+```
+* O proxy **não sobe** e a aplicação executa diretamente na porta pública (`:8080`). Zero consumo extra de CPU/memória.
+
+---
+
+## ⚙️ Variáveis de Ambiente e Flags
+
+| Variável | Flag CLI | Padrão | Descrição |
+| :--- | :--- | :--- | :--- |
+| `MOCK_ENABLED` | `--enabled` | `true` | Ativa ou desativa o mock proxy (modo bypass) |
+| `PORT` | `-port` | `8080` | Porta pública HTTP do Ingress |
+| `TLS_PORT` | `-tls-port` | `443` | Porta pública HTTPS/TLS com certificado automático |
+| `APP_PORT` | `-app-port` | `8081` | Porta interna onde a aplicação real escuta |
+| `EGRESS_PORT` | `-egress-port` | `8085` | Porta local do Forward Proxy (`HTTP_PROXY`) |
+| `MOCKS_FILE` | `-f` / `--mocks-file` | `""` | Caminho para arquivo local com as regras de mock |
+| `SSM_SERVICE` | `--ssm-service` | `""` | Nome do serviço para buscar mocks no AWS SSM |
+| `SSM_PREFIX` | `--ssm-prefix` | `/apps` | Prefixo no SSM (`<prefix>/<service>/mocks`) |
+| `AWS_REGION` | `--ssm-region` | `us-east-1` | Região AWS para consulta no SSM |
+| `AWS_ENDPOINT_URL` | - | `""` | Endpoint customizado (usado para testes com LocalStack/Moto) |
+
+---
+
+## 🧪 Estrutura de um Mock
+
+Cada mock aceita propriedades básicas (método, rota e host) e regras condicionais avançadas via `matchingGroups`:
+
+### 1. Mock Básico (Por Rota e Método)
+```json
+{
+  "id": "mock-simples-01",
+  "name": "Consulta CEP Básica",
+  "scenarioId": "padrao",
+  "method": "GET",
+  "endpoint": "/v1/cep/01001000",
+  "targetHost": "cep.interno",
+  "status": "ACTIVE",
+  "priority": 1,
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"bairro\": \"Sé\", \"cidade\": \"São Paulo\"}",
+    "delayMs": 50
+  }
+}
+```
+
+---
+
+### 2. Mock Condicional Avançado (`matchingGroups`)
+
+Permite avaliar campos do **Body (JSONPath)**, **Headers** ou **Query Params** antes de decidir responder o mock:
+
+```json
+{
+  "id": "mock-pagamento-alto-valor",
+  "name": "Pagamento Alto Valor via PIX",
+  "scenarioId": "cenario_pagamento",
+  "method": "POST",
+  "endpoint": "/pagamentos/autorizar",
+  "status": "ACTIVE",
+  "priority": 10,
+  "matchingGroups": [
+    {
+      "logicalOperator": "AND",
+      "conditions": [
+        {
+          "source": "BODY",
+          "field": "valor",
+          "operator": "GREATER_THAN",
+          "expectedValue": "1000",
+          "required": true
+        },
+        {
+          "source": "BODY",
+          "field": "formaPagamento",
+          "operator": "EQUALS",
+          "expectedValue": "PIX",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "response": {
+    "status": 201,
+    "headers": { "Content-Type": "application/json" },
+    "body": "{\"status\":\"APROVADO_ANALISE_MANUAL\",\"limitePix\":true}",
+    "delayMs": 20
+  }
+}
+```
+
+---
+
+### 3. Operadores Condicionais Suportados
+
+| Operador | O que faz | Exemplo |
+| :--- | :--- | :--- |
+| `EQUALS` | Igualdade de valor (case-insensitive) | `formaPagamento == "PIX"` |
+| `NOT_EQUALS` | Diferente de | `tipoCliente != "PF"` |
+| `CONTAINS` | Contém substring | `email` contém `@empresa.com` |
+| `REGEX` | Expressão Regular | `cpf` casa com `^\d{11}$` |
+| `GREATER_THAN` | Maior que (comparação numérica) | `valor > 1000` |
+| `LESS_THAN` | Menor que (comparação numérica) | `parcelas < 12` |
+| `EXISTS` | Presença do campo na requisição | Header `X-Idempotency-Key` existe |
+
+* **Origens (`source`):**
+  * `BODY` ou `BODY_JSONPATH`: campos no JSON da requisição (inclusive aninhados como `cliente.endereco.cep`).
+  * `HEADER`: cabeçalhos HTTP da chamada.
+  * `QUERY_PARAM` ou `QUERY`: parâmetros da URL (`?tipo=premium&ativo=true`).
+
+---
+
+## 🛠️ Build do Binário
+
+```bash
+cd proxy
+go build -o bin/mock-proxy ./cmd/mock-proxy
+go test ./...
+```
