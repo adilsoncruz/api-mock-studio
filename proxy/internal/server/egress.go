@@ -47,6 +47,12 @@ func NewEgressServer(
 	}
 }
 
+func (s *EgressServer) CloseTunnels() {
+	if s.forwarder != nil {
+		s.forwarder.CloseAllTunnels()
+	}
+}
+
 func (s *EgressServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Handle TLS CONNECT tunnel
 	if r.Method == http.MethodConnect {
@@ -200,7 +206,15 @@ func (s *EgressServer) handleConnectMITM(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	listener := newOneConnListener(tlsConn)
+	defer listener.Close()
+
 	srv := &http.Server{
+		ConnState: func(c net.Conn, state http.ConnState) {
+			if state == http.StateClosed || state == http.StateHijacked {
+				_ = listener.Close()
+			}
+		},
 		Handler: http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 			if req.URL.Scheme == "" {
 				req.URL.Scheme = "https"
@@ -215,15 +229,14 @@ func (s *EgressServer) handleConnectMITM(w http.ResponseWriter, r *http.Request)
 		}),
 	}
 
-	listener := newOneConnListener(tlsConn)
-	defer listener.Close()
 	_ = srv.Serve(listener)
 }
 
 type oneConnListener struct {
-	conn     net.Conn
-	once     sync.Once
-	doneChan chan struct{}
+	conn       net.Conn
+	acceptOnce sync.Once
+	closeOnce  sync.Once
+	doneChan   chan struct{}
 }
 
 func newOneConnListener(conn net.Conn) *oneConnListener {
@@ -235,7 +248,7 @@ func newOneConnListener(conn net.Conn) *oneConnListener {
 
 func (l *oneConnListener) Accept() (net.Conn, error) {
 	var c net.Conn
-	l.once.Do(func() {
+	l.acceptOnce.Do(func() {
 		c = l.conn
 	})
 	if c != nil {
@@ -246,11 +259,9 @@ func (l *oneConnListener) Accept() (net.Conn, error) {
 }
 
 func (l *oneConnListener) Close() error {
-	select {
-	case <-l.doneChan:
-	default:
+	l.closeOnce.Do(func() {
 		close(l.doneChan)
-	}
+	})
 	return l.conn.Close()
 }
 

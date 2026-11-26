@@ -29,6 +29,7 @@ type CAManager struct {
 	caCert    *x509.Certificate
 	caKey     *rsa.PrivateKey
 	certCache sync.Map // map[string]*tls.Certificate
+	certMu    sync.Mutex
 }
 
 // NewCAManager loads or creates a CA authority and initializes the certificate cache.
@@ -192,6 +193,14 @@ func (m *CAManager) GetCertificate(serverName string) (*tls.Certificate, error) 
 		host = "localhost"
 	}
 
+	if val, ok := m.certCache.Load(host); ok {
+		return val.(*tls.Certificate), nil
+	}
+
+	m.certMu.Lock()
+	defer m.certMu.Unlock()
+
+	// Double-check after acquiring lock to avoid duplicate key generation
 	if val, ok := m.certCache.Load(host); ok {
 		return val.(*tls.Certificate), nil
 	}

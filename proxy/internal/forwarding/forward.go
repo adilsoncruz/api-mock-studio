@@ -8,16 +8,20 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
 type EgressForwarder struct {
 	transport *http.Transport
+	tunnelsMu sync.Mutex
+	tunnels   map[net.Conn]struct{}
 }
 
 func NewEgressForwarder() *EgressForwarder {
 	insecure := os.Getenv("PROXY_TLS_INSECURE_SKIP_VERIFY") == "true"
 	return &EgressForwarder{
+		tunnels: make(map[net.Conn]struct{}),
 		transport: &http.Transport{
 			Proxy: nil, // Direct connection to upstream
 			DialContext: (&net.Dialer{
@@ -81,29 +85,74 @@ func (f *EgressForwarder) HandleConnect(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	defer destConn.Close()
 
 	hijacker, ok := w.(http.Hijacker)
 	if !ok {
+		_ = destConn.Close()
 		http.Error(w, "Hijacking not supported", http.StatusInternalServerError)
 		return
 	}
 
 	clientConn, _, err := hijacker.Hijack()
 	if err != nil {
+		_ = destConn.Close()
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	defer clientConn.Close()
+
+	f.trackConn(destConn)
+	f.trackConn(clientConn)
+
+	var closeOnce sync.Once
+	closeBoth := func() {
+		closeOnce.Do(func() {
+			f.untrackConn(destConn)
+			f.untrackConn(clientConn)
+			_ = destConn.Close()
+			_ = clientConn.Close()
+		})
+	}
+	defer closeBoth()
 
 	// Send 200 Connection Established to client
-	_, _ = clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+	if _, err := clientConn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
+		return
+	}
 
-	// Pipe bidirectionally
+	// Pipe bidirectionally; close both connections when either direction finishes
+	var wg sync.WaitGroup
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
+		defer closeBoth()
 		_, _ = io.Copy(destConn, clientConn)
 	}()
+
 	_, _ = io.Copy(clientConn, destConn)
+	closeBoth()
+	wg.Wait()
+}
+
+func (f *EgressForwarder) trackConn(c net.Conn) {
+	f.tunnelsMu.Lock()
+	f.tunnels[c] = struct{}{}
+	f.tunnelsMu.Unlock()
+}
+
+func (f *EgressForwarder) untrackConn(c net.Conn) {
+	f.tunnelsMu.Lock()
+	delete(f.tunnels, c)
+	f.tunnelsMu.Unlock()
+}
+
+// CloseAllTunnels closes all active hijacked CONNECT tunnel connections.
+func (f *EgressForwarder) CloseAllTunnels() {
+	f.tunnelsMu.Lock()
+	defer f.tunnelsMu.Unlock()
+	for c := range f.tunnels {
+		_ = c.Close()
+	}
+	f.tunnels = make(map[net.Conn]struct{})
 }
 
 func removeHopByHopHeaders(h http.Header) {

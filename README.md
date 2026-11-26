@@ -41,6 +41,145 @@ Quando a sua aplicação chama uma API externa (ex.: Gateway de Pagamento, Antif
 
 ---
 
+## 🎭 Como Funcionam os Cenários (`X-Scenario-Id`)
+
+O conceito central de **Scenario-Driven Mocking** permite que a squad teste múltiplos fluxos (sucesso, saldo insuficiente, timeout, erro 500) **para a mesma rota**, sem alterar código nem banco de dados.
+
+### 1. Como Funciona a Propagação
+
+1. O cliente (Postman, teste automatizado, front-end ou outro microsserviço) envia o header HTTP:
+   ```http
+   X-Scenario-Id: saldo_insuficiente
+   ```
+2. O **Ingress Proxy** recebe a requisição, armazena o cenário e injeta o header no upstream.
+3. Se a aplicação fizer chamadas externas (Egress), o proxy associa as requisições ao cenário ativo e entrega a resposta cadastrada correspondente.
+
+```
+Postman / Testes
+     │
+     │  Header: X-Scenario-Id: saldo_insuficiente
+     ▼
+┌──────────────────────────────────────────────┐
+│  Ingress Proxy (:8080)                       │
+└──────────────────────┬───────────────────────┘
+                       │
+                       ▼
+┌──────────────────────────────────────────────┐
+│  Sua Aplicação (:8081)                       │
+│  (Chama POST https://api.pagamentos.com/pay) │
+└──────────────────────┬───────────────────────┘
+                       │
+                       ▼
+┌──────────────────────────────────────────────┐
+│  Egress Proxy (:8085)                        │
+│  Entrega mock do cenário saldo_insuficiente  │
+└──────────────────────────────────────────────┘
+```
+
+---
+
+### 2. Exemplo Prático: Múltiplos Cenários para o Mesmo Endpoint
+
+Veja como cadastrar cenários diferentes para o mesmo endpoint (`POST /v1/pagamentos`):
+
+```json
+[
+  {
+    "id": "mock-pagamento-sucesso",
+    "name": "Pagamento Aprovado",
+    "scenarioId": "pagamento_aprovado",
+    "method": "POST",
+    "endpoint": "/v1/pagamentos",
+    "targetHost": "api.pagamentos.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 200,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"status\":\"SUCESSO\",\"codigoAutorizacao\":\"AUTH_9876\"}"
+    }
+  },
+  {
+    "id": "mock-pagamento-saldo-insuficiente",
+    "name": "Pagamento Recusado por Saldo",
+    "scenarioId": "saldo_insuficiente",
+    "method": "POST",
+    "endpoint": "/v1/pagamentos",
+    "targetHost": "api.pagamentos.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 422,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"codigo\":\"SALDO_INSUFICIENTE\",\"mensagem\":\"Saldo indisponível na conta de origem\"}"
+    }
+  },
+  {
+    "id": "mock-pagamento-timeout",
+    "name": "Gateway Indisponível / Erro 504",
+    "scenarioId": "gateway_timeout",
+    "method": "POST",
+    "endpoint": "/v1/pagamentos",
+    "targetHost": "api.pagamentos.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 504,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"error\":\"Gateway Timeout ao processar adquirente\"}",
+      "delayMs": 2000
+    }
+  },
+  {
+    "id": "mock-pagamento-default",
+    "name": "Pagamento Mock Padrão (Sem Header de Cenário)",
+    "scenarioId": "",
+    "method": "POST",
+    "endpoint": "/v1/pagamentos",
+    "targetHost": "api.pagamentos.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 200,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"status\":\"SUCESSO\",\"modo\":\"MOCK_PADRAO_OFFLINE\"}"
+    }
+  }
+]
+```
+
+### 3. Como Disparar Cada Cenário no Postman / Curl
+
+* **Testar fluxo feliz:**
+  ```bash
+  curl -X POST http://localhost:8080/checkout \
+    -H "X-Scenario-Id: pagamento_aprovado" \
+    -H "Content-Type: application/json" \
+    -d '{"valor": 150.00}'
+  ```
+
+* **Testar erro de negócio (Saldo Insuficiente):**
+  ```bash
+  curl -X POST http://localhost:8080/checkout \
+    -H "X-Scenario-Id: saldo_insuficiente" \
+    -H "Content-Type: application/json" \
+    -d '{"valor": 150.00}'
+  ```
+
+* **Testar resiliência / retry da aplicação (Gateway Timeout com delay de 2s):**
+  ```bash
+  curl -X POST http://localhost:8080/checkout \
+    -H "X-Scenario-Id: gateway_timeout" \
+    -H "Content-Type: application/json" \
+    -d '{"valor": 150.00}'
+  ```
+
+* **Executar sem header:**
+  ```bash
+  curl -X POST http://localhost:8080/checkout \
+    -H "Content-Type: application/json" \
+    -d '{"valor": 150.00}'
+  # Responde o mock padrão ("scenarioId": "")
+  ```
+
+---
+
 ## 📦 Como Usar na Squad
 
 ### 1. No Desenvolvimento Local (Arquivo `mocks.json`)

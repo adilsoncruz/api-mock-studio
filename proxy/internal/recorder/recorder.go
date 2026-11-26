@@ -68,6 +68,22 @@ func (tr *TrafficRecorder) Start(ctx context.Context) {
 	}()
 }
 
+// Stop drains pending telemetry events up to the specified timeout or until the queue is empty.
+func (tr *TrafficRecorder) Stop(timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for {
+		select {
+		case event := <-tr.eventQueue:
+			tr.sendTelemetry(event)
+			if time.Now().After(deadline) {
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+
 // Record queues an event without blocking the critical path.
 func (tr *TrafficRecorder) Record(event TelemetryEvent) {
 	select {

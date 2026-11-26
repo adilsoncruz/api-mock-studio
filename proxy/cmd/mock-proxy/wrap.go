@@ -302,6 +302,7 @@ func runWrap(args []string) {
 
 	// 9. Wait for child to exit
 	waitErr := child.Wait()
+	proxyRunner.Shutdown(3 * time.Second)
 	if waitErr != nil {
 		if exitErr, ok := waitErr.(*exec.ExitError); ok {
 			os.Exit(exitErr.ExitCode())
