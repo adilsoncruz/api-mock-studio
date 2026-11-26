@@ -35,8 +35,9 @@ Quando a sua aplicação chama uma API externa (ex.: Gateway de Pagamento, Antif
 ![Fluxo de Interceptação de Integrações](docs/internal-integrations-mock.png)
 
 * **Com Cenário (`X-Scenario-Id`):** Se a requisição trouxer o header de cenário (ex.: `cenario_compra`), o Egress entrega o mock específico cadastrado para aquele cenário.
-* **Sem Cenário (Mock de Rotina):** Se não houver header, o Egress avalia o mock padrão da rota (`defaultScenarioId: "padrao"`), permitindo rodar e testar sem depender de VPN ou serviços externos no ar.
-* **Sem Mock Cadastrado:** Se a rota chamada não tiver mock, a requisição segue normalmente para a API real externa.
+* **Sem Cenário (Mock de Integração Direta):** Requisições sem header de cenário são mockadas automaticamente quando a rota coincide e o mock não exige cenário específico (ou define `scenarioId: "*"` / `""`).
+* **Filtro de Segurança (`allowedHosts`):** É possível configurar `allowedHosts` (via YAML, `--allowed-hosts` ou `MOCK_ALLOWED_HOSTS`). Quando configurado, **somente os hosts autorizados são interceptados para mock**; qualquer outra chamada de saída passa direto para o endpoint real.
+* **Sem Mock Cadastrado:** Se a rota chamada não tiver mock correspondente, a requisição segue normalmente para a API real externa.
 
 ---
 
@@ -158,6 +159,7 @@ env:
 | `APP_PORT` | `-app-port` | `8081` | Porta interna onde a aplicação real escuta |
 | `EGRESS_PORT` | `-egress-port` | `8085` | Porta local do Forward Proxy (`HTTP_PROXY`) |
 | `MOCKS_FILE` | `-f` / `--mocks-file` | `""` | Caminho para arquivo local com as regras de mock |
+| `MOCK_ALLOWED_HOSTS` | `--allowed-hosts` | `""` | Lista separada por vírgulas de hosts/wildcards autorizados para mock de saída (ex: `*.pagamentos.com,api.serasa.com`) |
 | `SSM_SERVICE` | `--ssm-service` | `""` | Nome do serviço para buscar mocks no AWS SSM |
 | `SSM_PREFIX` | `--ssm-prefix` | `/apps` | Prefixo no SSM (`<prefix>/<service>/mocks`) |
 | `AWS_REGION` | `--ssm-region` | `us-east-1` | Região AWS para consulta no SSM |

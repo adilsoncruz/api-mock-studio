@@ -93,7 +93,7 @@ func StartProxy(ctx context.Context, cfg *Config) (*RunningProxy, error) {
 		DefaultScenarioID: defaultScenario,
 		ProjectID:         cfg.Proxy.Project.ID,
 	})
-	engine := matcher.NewEngine(localCache)
+	engine := matcher.NewEngineWithAllowedHosts(localCache, cfg.Proxy.AllowedHosts)
 
 	var servers []*http.Server
 

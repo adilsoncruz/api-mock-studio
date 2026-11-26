@@ -1,8 +1,9 @@
 [
   {
     "id": "standalone-mock-01",
-    "name": "Teste Pagamento Offline",
-    "scenarioId": "cenario_pagamento",
+    "name": "Teste Pagamento Offline (Sem Cenário Obrigatório)",
+    "scenarioId": "",
+    "targetHost": "api.pagamentos.com",
     "method": "POST",
     "endpoint": "/pagamentos/autorizar",
     "status": "ACTIVE",

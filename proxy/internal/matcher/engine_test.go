@@ -75,7 +75,7 @@ func TestEngine_Match(t *testing.T) {
 		t.Errorf("expected matched=false for GET method")
 	}
 
-	// Case 4: No scenario header
+	// Case 4: No scenario header against a mock that requires cenario_pix
 	req4 := &normalize.ProxyRequest{
 		ScenarioID: "",
 		Method:     "POST",
@@ -84,7 +84,93 @@ func TestEngine_Match(t *testing.T) {
 	}
 	res4, _ := engine.Match(context.Background(), req4)
 	if res4.Matched {
-		t.Errorf("expected matched=false when scenarioId is empty")
+		t.Errorf("expected matched=false when scenarioId is empty but mock requires cenario_pix")
+	}
+}
+
+func TestEngine_AllowedHostsAndNoScenario(t *testing.T) {
+	localCache := cache.NewLocalCache()
+	localCache.Update([]cache.MockDefinition{
+		{
+			ID:         "mock_global_payment",
+			ScenarioID: "", // No scenario required!
+			Method:     "POST",
+			Endpoint:   "/v1/charge",
+			Status:     "Ativo",
+			Priority:   50,
+			Response: cache.MockResponse{
+				Status: 200,
+				Body:   `{"status":"CHARGED_MOCK"}`,
+			},
+		},
+		{
+			ID:         "mock_specific_host",
+			ScenarioID: "*", // Wildcard scenario
+			Method:     "GET",
+			Endpoint:   "/v1/rates",
+			TargetHost: "api.exchange.com",
+			Status:     "Ativo",
+			Priority:   50,
+			Response: cache.MockResponse{
+				Status: 200,
+				Body:   `{"rate":5.25}`,
+			},
+		},
+	}, 1)
+
+	// Engine configured with allowedHosts: *.payment.com, api.exchange.com
+	engine := NewEngineWithAllowedHosts(localCache, []string{"*.payment.com", "api.exchange.com"})
+
+	// Test 1: Egress request with NO scenario to an allowed host (api.payment.com) -> MATCH
+	reqAllowed := &normalize.ProxyRequest{
+		Direction:  normalize.DirectionEgress,
+		Host:       "api.payment.com:443",
+		ScenarioID: "",
+		Method:     "POST",
+		Path:       "/v1/charge",
+	}
+	res1, err := engine.Match(context.Background(), reqAllowed)
+	if err != nil || !res1.Matched || res1.MockID != "mock_global_payment" {
+		t.Fatalf("expected matched=true for allowed host, got matched=%v, mock=%s (err: %v)", res1.Matched, res1.MockID, err)
+	}
+
+	// Test 2: Egress request to a host NOT in allowedHosts -> DO NOT MATCH (pass through to real endpoint)
+	reqDisallowed := &normalize.ProxyRequest{
+		Direction:  normalize.DirectionEgress,
+		Host:       "api.unauthorized-provider.com:443",
+		ScenarioID: "",
+		Method:     "POST",
+		Path:       "/v1/charge",
+	}
+	res2, err := engine.Match(context.Background(), reqDisallowed)
+	if err != nil || res2.Matched {
+		t.Fatalf("expected matched=false for disallowed host, got matched=%v", res2.Matched)
+	}
+
+	// Test 3: Exact match allowed host (api.exchange.com) -> MATCH
+	reqExchange := &normalize.ProxyRequest{
+		Direction:  normalize.DirectionEgress,
+		Host:       "api.exchange.com",
+		ScenarioID: "",
+		Method:     "GET",
+		Path:       "/v1/rates",
+	}
+	res3, err := engine.Match(context.Background(), reqExchange)
+	if err != nil || !res3.Matched || res3.MockID != "mock_specific_host" {
+		t.Fatalf("expected matched=true for api.exchange.com, got matched=%v, mock=%s", res3.Matched, res3.MockID)
+	}
+
+	// Test 4: Ingress request -> allowedHosts is only for egress, so ingress matches regardless
+	reqIngress := &normalize.ProxyRequest{
+		Direction:  normalize.DirectionIngress,
+		Host:       "localhost:8080",
+		ScenarioID: "",
+		Method:     "POST",
+		Path:       "/v1/charge",
+	}
+	res4, err := engine.Match(context.Background(), reqIngress)
+	if err != nil || !res4.Matched || res4.MockID != "mock_global_payment" {
+		t.Fatalf("expected ingress to match mock_global_payment, got matched=%v", res4.Matched)
 	}
 }
 

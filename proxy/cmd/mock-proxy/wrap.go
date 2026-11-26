@@ -29,6 +29,7 @@ func runWrap(args []string) {
 
 	mocksFileFlag := fs.String("mocks-file", "", "Path to local JSON/YAML file with mock definitions (offline mode)")
 	fs.StringVar(mocksFileFlag, "f", "", "Alias for --mocks-file")
+	allowedHostsFlag := fs.String("allowed-hosts", "", "Comma-separated list of allowed hostnames/wildcards for mocking outbound egress")
 	ssmServiceFlag := fs.String("ssm-service", "", "Service name in AWS SSM Parameter Store (e.g. pagamentos)")
 	ssmPrefixFlag := fs.String("ssm-prefix", "", "SSM parameters prefix (default: /apps)")
 	ssmRegionFlag := fs.String("ssm-region", "", "AWS Region for SSM (default: us-east-1 or AWS_REGION)")
@@ -99,6 +100,24 @@ func runWrap(args []string) {
 	}
 
 	// 3. Resolve Mock Sources (Local File, AWS SSM, Studio URL)
+	allowedHostsVal := *allowedHostsFlag
+	if allowedHostsVal == "" {
+		allowedHostsVal = os.Getenv("MOCK_ALLOWED_HOSTS")
+	}
+	if allowedHostsVal != "" {
+		parts := strings.Split(allowedHostsVal, ",")
+		var hosts []string
+		for _, p := range parts {
+			clean := strings.TrimSpace(p)
+			if clean != "" {
+				hosts = append(hosts, clean)
+			}
+		}
+		if len(hosts) > 0 {
+			cfg.Proxy.AllowedHosts = hosts
+		}
+	}
+
 	mocksFile := *mocksFileFlag
 	if mocksFile == "" {
 		mocksFile = os.Getenv("MOCKS_FILE")

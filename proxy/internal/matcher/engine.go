@@ -35,11 +35,19 @@ type MockResponse struct {
 }
 
 type Engine struct {
-	localCache *cache.LocalCache
+	localCache   *cache.LocalCache
+	allowedHosts []string
 }
 
 func NewEngine(localCache *cache.LocalCache) *Engine {
 	return &Engine{localCache: localCache}
+}
+
+func NewEngineWithAllowedHosts(localCache *cache.LocalCache, allowedHosts []string) *Engine {
+	return &Engine{
+		localCache:   localCache,
+		allowedHosts: allowedHosts,
+	}
 }
 
 type candidateMatch struct {
@@ -48,9 +56,35 @@ type candidateMatch struct {
 	matchedRules []string
 }
 
+func (e *Engine) isHostAllowed(targetHost string) bool {
+	if len(e.allowedHosts) == 0 {
+		return true
+	}
+	cleanTarget := strings.ToLower(strings.TrimSpace(strings.Split(targetHost, ":")[0]))
+	if cleanTarget == "" {
+		return false
+	}
+	for _, pattern := range e.allowedHosts {
+		pat := strings.ToLower(strings.TrimSpace(pattern))
+		if pat == "*" || pat == cleanTarget {
+			return true
+		}
+		if strings.HasPrefix(pat, "*.") {
+			suffix := strings.TrimPrefix(pat, "*.")
+			if cleanTarget == suffix || strings.HasSuffix(cleanTarget, "."+suffix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchResult, error) {
-	if req.ScenarioID == "" {
-		return &MatchResult{Matched: false}, nil
+	// If it's an egress call and allowedHosts is configured, only mock if the host is allowed
+	if req.Direction != normalize.DirectionIngress && len(e.allowedHosts) > 0 {
+		if !e.isHostAllowed(req.Host) {
+			return &MatchResult{Matched: false}, nil
+		}
 	}
 
 	snap := e.localCache.GetSnapshot()
@@ -91,9 +125,17 @@ func (e *Engine) Match(_ context.Context, req *normalize.ProxyRequest) (*MatchRe
 			continue
 		}
 
-		// 3. Scenario match
-		if m.ScenarioID != req.ScenarioID {
-			continue
+		// 3. Scenario match:
+		// If mock defines a scenario, request MUST match it.
+		// If mock does not define a scenario (or scenario is empty/"default"/"*"), it matches requests without scenario.
+		if m.ScenarioID != "" && m.ScenarioID != "*" && m.ScenarioID != "default" {
+			if m.ScenarioID != req.ScenarioID {
+				continue
+			}
+		} else if req.ScenarioID != "" && req.ScenarioID != "default" && m.ScenarioID != "" {
+			if m.ScenarioID != req.ScenarioID {
+				continue
+			}
 		}
 
 		// 4. Method match

@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,6 +27,7 @@ func main() {
 	ssmPrefix := flag.String("ssm-prefix", "", "SSM parameters prefix (default: /apps)")
 	ssmRegion := flag.String("ssm-region", "", "AWS Region for SSM (default: us-east-1 or AWS_REGION)")
 	studioURL := flag.String("studio-url", "", "Studio URL (only if using central Studio control plane)")
+	allowedHostsFlag := flag.String("allowed-hosts", "", "Comma-separated list of allowed hostnames/wildcards for mocking outbound egress (e.g. *.payment.com,api.external.com)")
 	flag.Parse()
 
 	var cfg *server.Config
@@ -59,6 +61,32 @@ func main() {
 		cfg.Proxy.Studio.URL = *studioURL
 	} else if *mocksFile != "" || *ssmService != "" {
 		cfg.Proxy.Studio.URL = ""
+	}
+
+	if *allowedHostsFlag != "" {
+		parts := strings.Split(*allowedHostsFlag, ",")
+		var hosts []string
+		for _, p := range parts {
+			clean := strings.TrimSpace(p)
+			if clean != "" {
+				hosts = append(hosts, clean)
+			}
+		}
+		if len(hosts) > 0 {
+			cfg.Proxy.AllowedHosts = hosts
+		}
+	} else if envHosts := os.Getenv("MOCK_ALLOWED_HOSTS"); envHosts != "" {
+		parts := strings.Split(envHosts, ",")
+		var hosts []string
+		for _, p := range parts {
+			clean := strings.TrimSpace(p)
+			if clean != "" {
+				hosts = append(hosts, clean)
+			}
+		}
+		if len(hosts) > 0 {
+			cfg.Proxy.AllowedHosts = hosts
+		}
 	}
 
 	// Ingress/Egress defaults if not configured

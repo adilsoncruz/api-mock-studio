@@ -15,6 +15,7 @@ type Config struct {
 		StudioURL string `yaml:"studioUrl"`
 		ProjectID string `yaml:"projectId"`
 		MocksFile string `yaml:"mocksFile"`
+		AllowedHosts []string `yaml:"allowedHosts"`
 		SSM       struct {
 			Enabled      bool          `yaml:"enabled"`
 			Service      string        `yaml:"service"`
@@ -46,6 +47,7 @@ type Config struct {
 		Enabled   *bool  `yaml:"enabled"`
 		ID        string `yaml:"id"`
 		MocksFile string `yaml:"mocksFile"`
+		AllowedHosts []string `yaml:"allowedHosts"`
 		SSM       struct {
 			Enabled      bool          `yaml:"enabled"`
 			Service      string        `yaml:"service"`
@@ -110,6 +112,10 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	// Normalize Mock format -> Proxy format
+	if len(cfg.Mock.AllowedHosts) > 0 && len(cfg.Proxy.AllowedHosts) == 0 {
+		cfg.Proxy.AllowedHosts = cfg.Mock.AllowedHosts
+	}
+
 	if cfg.Mock.StudioURL != "" || cfg.Mock.ProjectID != "" || cfg.Mock.Ingress.PublicPort != "" ||
 		cfg.Mock.MocksFile != "" || cfg.Mock.SSM.Service != "" {
 		if cfg.Mock.StudioURL != "" {
@@ -117,6 +123,9 @@ func LoadConfig(path string) (*Config, error) {
 		}
 		if cfg.Mock.ProjectID != "" {
 			cfg.Proxy.Project.ID = cfg.Mock.ProjectID
+		}
+		if len(cfg.Mock.AllowedHosts) > 0 {
+			cfg.Proxy.AllowedHosts = cfg.Mock.AllowedHosts
 		}
 		if cfg.Mock.MocksFile != "" {
 			cfg.Proxy.MocksFile = cfg.Mock.MocksFile
