@@ -16,6 +16,35 @@ Desenvolvido para squads simularem integrações externas e dependências distri
 
 ---
 
+## 🏛️ Visão Arquitetural: Sidecar Proxy vs API Gateway Centralizado
+
+### O Cenário Ideal vs Realidade Operacional
+
+Em uma arquitetura corporativa madura, a solução **mais elegante e nativa para Ingress** seria gerenciar mocks diretamente na borda (Edge / Ingress), utilizando um **API Gateway** (ex.: Kong, Traefik, AWS API Gateway, Envoy/Istio Service Mesh) integrado a uma plataforma central de gerenciamento de mocks (**Mock Studio**).
+
+```
+[ Cenário Ideal: Borda / API Gateway ]
+Cliente ──> API Gateway (Plugin de Mock + Header Inspection) ──> Microsserviço
+                 │
+                 ├── [Tem Mock / Header X-Scenario-Id] ──> Responde direto da borda
+                 └── [Sem Mock] ──> Encaminha para o Container real
+```
+
+### Por que o Mock Proxy (Sidecar / Wrapper) existe?
+
+Embora o mock em API Gateway seja elegante para chamadas de entrada, ele esbarra em limitações críticas no dia a dia das squads:
+
+| Dimensão | Solução em API Gateway / Service Mesh | Solução Mock Proxy (Standalone Wrapper) |
+| :--- | :--- | :--- |
+| **Escopo de Interceptação** | **Apenas Ingress** (requisições de entrada). Não intercepta chamadas de saída (Egress) para APIs de terceiros. | **Ingress + Egress**: intercepta tanto a entrada quanto chamadas de saída HTTP/HTTPS para gateways externos. |
+| **Autonomia da Squad** | Depende de times de Cloud/Infra para aprovar plugins, pipelines de Gateway ou Service Mesh. | **Autonomia total**: a squad roda no container ou terminal local sem pedir permissão de infra. |
+| **Desenvolvimento Local** | Difícil de reproduzir fielmente no `localhost` de cada desenvolvedor. | Roda idêntico no terminal local (`mock-proxy wrap`) e no container Docker. |
+| **Custo e Complexidade** | Overhead de manter gateways corporativos em múltiplos ambientes de dev/staging. | **Zero infra extra**: binário leve em Go, zero banco de dados, configuração via arquivo ou AWS SSM. |
+
+> **Conclusão:** O Mock Proxy standalone atua como um acelerador tático para squads simularem dependências externas e testes orientados a cenários ponta a ponta (Ingress + Egress). Em longo prazo, para cenários puramente de entrada (Ingress), a evolução natural é plugar o gerenciamento de mocks do Mock Studio diretamente em plugins de API Gateway corporativos.
+
+---
+
 ## 🏗️ Como Funciona a Arquitetura
 
 O proxy roda encapsulando a sua aplicação no mesmo processo ou container através do **Port-Shift Ingress Wrapper**:
@@ -225,25 +254,38 @@ mock-proxy wrap -f mocks.json -- ./bin/meu-servico
 
 ---
 
-### 2. No Dockerfile (Instalação Open Source One-Liner com Trava de Branch)
+### 2. No Dockerfile
 
-Como o projeto é Open Source e os desenvolvedores **não controlam a linha de comando do `docker build` no CI corporativo**, a instalação é feita através de um script oficial versionado no GitHub (`install.sh`).
+Existem duas abordagens recomendadas para incluir o Mock Proxy no container da aplicação:
+
+#### Opção A: Multi-Stage Build (Recomendado para builds Docker locais ou CI com controle)
+```dockerfile
+# 1. Copia o binário estático do Mock Proxy da imagem oficial ou do builder
+COPY --from=ghcr.io/adilsoncruz/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
+COPY mock-proxy.yml ./
+
+EXPOSE 8080
+ENTRYPOINT ["mock-proxy", "wrap", "--"]
+CMD ["node", "server.js"] # ou ["java", "-jar", "app.jar"], ["uvicorn", "main:app"], etc.
+```
+
+#### Opção B: Instalação via Script com Trava de Branch (Segurança para CI Corporativo)
+Quando os desenvolvedores **não controlam a linha de comando do `docker build` no CI corporativo**, a instalação é feita através do script oficial (`install.sh`).
 
 O script detecta automaticamente a **arquitetura (x86_64 / ARM64)** e a **branch do Git**:
-* Se for branch de **Produção, Release ou Hotfix** (`main`, `master`, `release/*`, `hotfix/*`): o instalador **apaga o `mocks.json`**, não baixa o binário e sai imediatamente. A imagem de release vai para produção 100% pura.
-* Se for branch de **Homologação ou Feature** (`develop`, `feature/*`): o instalador baixa o binário oficial compatível com a arquitetura e mantém o `mocks.json`.
+* Se for branch de **Produção, Release ou Hotfix** (`main`, `master`, `release/*`, `hotfix/*`): o instalador **apaga o `mocks.json` / `mocks.yaml`**, não baixa o binário e sai imediatamente com código 0. A imagem de release vai para produção 100% pura.
+* Se for branch de **Homologação ou Feature** (`develop`, `feature/*`): o instalador baixa o binário oficial compatível com a arquitetura e mantém as regras de mock.
 
-#### No `Dockerfile` da Aplicação (Uma única linha):
 ```dockerfile
-FROM node:20-alpine # ou openjdk:17, python:3.11, golang:1.22
+FROM node:20-alpine # ou openjdk:17, python:3.11, golang:1.23
 
 WORKDIR /app
 COPY package*.json ./
 RUN npm install --production
 COPY . .
 
-# Instalador oficial Open Source (One-liner seguro com trava de branch)
-RUN curl -fsSL https://raw.githubusercontent.com/scenario-mock-platform/mock-proxy/v1/install.sh | sh
+# Instalador oficial (One-liner seguro com trava de branch de produção)
+RUN curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio/feat/standalone-aws-mock-proxy/install.sh | sh
 
 EXPOSE 8080
 ENTRYPOINT ["/bin/sh", "-c", "if [ -f /usr/local/bin/mock-proxy ]; then exec mock-proxy wrap -f mocks.json -- node server.js; else exec node server.js; fi"]
@@ -274,6 +316,30 @@ Em ambientes compartilhados, a squad pode alterar os mocks **sem precisar de nov
    ```
    * O proxy atualiza o cache em memória automaticamente em até 30 segundos.
 
+#### 💡 Testando SSM Localmente com LocalStack
+Para testar o fluxo de sincronização do AWS SSM em ambiente local sem custos ou credenciais AWS reais:
+
+1. Inicie o container do LocalStack com serviço SSM:
+   ```bash
+   docker run -d --name localstack -p 4566:4566 -e SERVICES=ssm localstack/localstack
+   ```
+2. Crie o parâmetro de mock no LocalStack:
+   ```bash
+   aws --endpoint-url=http://localhost:4566 ssm put-parameter \
+     --name "/apps/pagamentos/mocks" \
+     --type "String" \
+     --value file://mocks.json \
+     --region us-east-1
+   ```
+3. Execute o `mock-proxy` apontando para o endpoint local:
+   ```bash
+   export AWS_ENDPOINT_URL=http://localhost:4566
+   export AWS_REGION=us-east-1
+   export AWS_ACCESS_KEY_ID=test
+   export AWS_SECRET_ACCESS_KEY=test
+   mock-proxy wrap --ssm-service pagamentos -- npm run dev
+   ```
+
 ---
 
 ### 4. Em Produção (Bypass Automático)
@@ -290,19 +356,24 @@ env:
 
 ## ⚙️ Variáveis de Ambiente e Flags
 
-| Variável | Flag CLI | Padrão | Descrição |
+O comando `mock-proxy wrap` suporta tanto flags de linha de comando quanto variáveis de ambiente e arquivo de configuração YAML (`mock-proxy.yml`):
+
+| Variável | Flag CLI (`wrap`) | Padrão | Descrição |
 | :--- | :--- | :--- | :--- |
-| `MOCK_ENABLED` | `--enabled` | `true` | Ativa ou desativa o mock proxy (modo bypass) |
-| `PORT` | `-port` | `8080` | Porta pública HTTP do Ingress |
-| `TLS_PORT` | `-tls-port` | `443` | Porta pública HTTPS/TLS com certificado automático |
+| `MOCK_ENABLED` | - | `true` | Ativa ou desativa o mock proxy (em `false`, modo bypass direto sem inicializar o proxy) |
+| `PORT` | `-port` | `8080` | Porta pública HTTP do Ingress chamada pelos clientes |
+| `TLS_PORT` | `-tls-port` | `443` | Porta pública HTTPS/TLS com certificado gerado automaticamente |
 | `APP_PORT` | `-app-port` | `8081` | Porta interna onde a aplicação real escuta |
-| `EGRESS_PORT` | `-egress-port` | `8085` | Porta local do Forward Proxy (`HTTP_PROXY`) |
-| `MOCKS_FILE` | `-f` / `--mocks-file` | `""` | Caminho para arquivo local com as regras de mock |
-| `MOCK_ALLOWED_HOSTS` | `--allowed-hosts` | `""` | Lista separada por vírgulas de hosts/wildcards autorizados para mock de saída (ex: `*.pagamentos.com,api.serasa.com`) |
-| `SSM_SERVICE` | `--ssm-service` | `""` | Nome do serviço para buscar mocks no AWS SSM |
-| `SSM_PREFIX` | `--ssm-prefix` | `/apps` | Prefixo no SSM (`<prefix>/<service>/mocks`) |
-| `AWS_REGION` | `--ssm-region` | `us-east-1` | Região AWS para consulta no SSM |
-| `AWS_ENDPOINT_URL` | - | `""` | Endpoint customizado (usado para testes com LocalStack/Moto) |
+| `EGRESS_PORT` | `-egress-port` | `8085` | Porta local do Forward Proxy (`HTTP_PROXY`) para chamadas de saída |
+| `MOCKS_FILE` | `-f` / `-mocks-file` | `""` | Caminho para arquivo local JSON ou YAML com as regras de mock |
+| `MOCK_ALLOWED_HOSTS` | `-allowed-hosts` | `""` | Lista separada por vírgulas de hosts/wildcards autorizados para mock de saída (ex: `*.pagamentos.com,api.serasa.com`) |
+| `MOCK_CONFIG` | `-config` | auto (`mock-proxy.yml`) | Caminho opcional para arquivo de configuração YAML |
+| `STUDIO_URL` | `-studio-url` | `""` | URL do Studio Control Plane central (vazio se operando em modo standalone) |
+| `STUDIO_PROJECT_ID`| `-project-id` | `proj_demo` | ID do projeto no Studio Control Plane |
+| `SSM_SERVICE` | `-ssm-service` | `""` | Nome do serviço para buscar mocks no AWS SSM Parameter Store |
+| `SSM_PREFIX` | `-ssm-prefix` | `/apps` | Prefixo no SSM (`<prefix>/<service>/mocks`) |
+| `AWS_REGION` | `-ssm-region` | `us-east-1` | Região AWS para consulta no SSM |
+| `AWS_ENDPOINT_URL` | - | `""` | Endpoint customizado da AWS (usado para testes com LocalStack/Moto) |
 
 ---
 
@@ -400,8 +471,16 @@ Permite avaliar campos do **Body (JSONPath)**, **Headers** ou **Query Params** a
 
 ## 🛠️ Build do Binário
 
+Para compilar e testar o binário a partir do código-fonte:
+
 ```bash
+# Compilar binário standalone
 cd proxy
 go build -o bin/mock-proxy ./cmd/mock-proxy
-go test ./...
+
+# Executar suíte de testes unitários e de integração/concorrência
+go test -v ./...
+
+# Testar execução local do wrapper
+./bin/mock-proxy wrap -f examples/mocks.json -- node -e "console.log('App executando sob Mock Proxy!')"
 ```

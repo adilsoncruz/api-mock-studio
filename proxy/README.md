@@ -22,7 +22,7 @@ RUN npm install --production
 COPY . .
 
 # 2. Copia o binário estático do Mock Proxy da imagem oficial (Multi-stage build)
-COPY --from=ghcr.io/scenario-mock/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
+COPY --from=ghcr.io/adilsoncruz/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
 
 # 3. Copia a configuração local de mock (mock-proxy.yml)
 COPY mock-proxy.yml ./

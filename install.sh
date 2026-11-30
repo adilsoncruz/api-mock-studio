@@ -1,15 +1,15 @@
 #!/bin/sh
 # ==============================================================================
 # Mock Proxy Official Installer & Production Safety Gate (Open Source)
-# https://github.com/scenario-mock-platform/mock-proxy
+# https://github.com/adilsoncruz/api-mock-studio
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/<org>/mock-proxy/v1/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio/feat/standalone-aws-mock-proxy/install.sh | sh
 # ==============================================================================
 set -e
 
 VERSION="${MOCK_PROXY_VERSION:-latest}"
-REPO="${MOCK_PROXY_REPO:-scenario-mock-platform/mock-proxy}"
+REPO="${MOCK_PROXY_REPO:-adilsoncruz/api-mock-studio}"
 DEST_DIR="${MOCK_PROXY_DEST:-/usr/local/bin}"
 
 # 1. Detect Git branch (works in standard Git or CI runners: GitHub Actions, GitLab CI, Bitbucket)
