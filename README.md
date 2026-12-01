@@ -77,7 +77,7 @@ In a mature enterprise platform, edge/inbound mocking is cleanly handled at an *
 **Pre-built binary (Linux / macOS — amd64 & arm64):**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio-standalone/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio/main/install.sh | sh
 ```
 
 **Or build from source (requires Go 1.24+):**
@@ -312,7 +312,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY . .
 
-RUN curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio-standalone/main/install.sh | sh
+RUN curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio/main/install.sh | sh
 
 EXPOSE 8080
 ENTRYPOINT ["/bin/sh", "-c", "if [ -f /usr/local/bin/mock-proxy ]; then exec mock-proxy wrap -f mocks.json -- node server.js; else exec node server.js; fi"]
@@ -442,7 +442,7 @@ go test -v ./...
 ./bin/mock-proxy -config configs/config.yaml
 ```
 
-For multi-service and multi-hop demos, see [`examples/`](examples/). For deep architectural details, see [`mock-proxy-technical-spec.md`](mock-proxy-technical-spec.md).
+For multi-service and multi-hop demos, see [`examples/`](examples/).
 
 ---
 
