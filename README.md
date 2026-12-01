@@ -1,242 +1,95 @@
+[![Go Version](https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white)](proxy/go.mod) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Mode](https://img.shields.io/badge/Proxy-Ingress%20%2B%20Egress-10B981)](#architecture) [![Docker Image](https://img.shields.io/badge/Docker-GHCR-2496ED?logo=docker&logoColor=white)](https://ghcr.io/adilsoncruz/mock-proxy) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS-lightgrey)](install.sh)
+
 # Mock Proxy (Zero-SDK Transparent Proxy)
 
-Proxy de alta performance em Go para **intercepção e simulação de APIs orientada a cenários (`X-Scenario-Id`) ou por rota padrão**.
+High-performance Go transparent proxy for **scenario-driven (`X-Scenario-Id`) and default route API mocking** across both inbound (Ingress) and outbound (Egress) traffic.
 
-Desenvolvido para squads simularem integrações externas e dependências distribuídas **sem instalar SDKs, sem banco de dados (MongoDB/DynamoDB) e sem depender de aprovações de infraestrutura**.
-
----
-
-## 🎯 Por que esta versão?
-
-* **Zero SDK:** Nenhuma dependência ou biblioteca proprietária instalada no seu código (Node.js, Java, Python, Go, C#, PHP).
-* **Zero Banco de Dados:** Não precisa de MongoDB nem DynamoDB. O proxy mantém cache atômico em memória.
-* **100% Local ou AWS SSM:** Mocks gerenciados via arquivo local no repositório (`mocks.json`) ou via AWS SSM Parameter Store em homologação.
-* **Transparência de Rede:** Intercepta a porta pública oficial (**Ingress na `:8080` / `:443`**) e redireciona saídas (**Egress via `HTTP_PROXY=:8085`**).
-* **Bypass de Produção:** Com `MOCK_ENABLED=false`, o proxy não sobe e a aplicação assume a porta pública diretamente sem overhead.
+Built for product teams to simulate third-party integrations and distributed dependencies **without installing SDKs, provisioning databases, or waiting on infrastructure approvals**.
 
 ---
 
-## 🏛️ Visão Arquitetural: Sidecar Proxy vs API Gateway Centralizado
+## Table of Contents
 
-### O Cenário Ideal vs Realidade Operacional
-
-Em uma arquitetura corporativa madura, a solução **mais elegante e nativa para Ingress** seria gerenciar mocks diretamente na borda (Edge / Ingress), utilizando um **API Gateway** (ex.: Kong, Traefik, AWS API Gateway, Envoy/Istio Service Mesh) integrado a uma plataforma central de gerenciamento de mocks (**Mock Studio**).
-
-```
-[ Cenário Ideal: Borda / API Gateway ]
-Cliente ──> API Gateway (Plugin de Mock + Header Inspection) ──> Microsserviço
-                 │
-                 ├── [Tem Mock / Header X-Scenario-Id] ──> Responde direto da borda
-                 └── [Sem Mock] ──> Encaminha para o Container real
-```
-
-### Por que o Mock Proxy (Sidecar / Wrapper) existe?
-
-Embora o mock em API Gateway seja elegante para chamadas de entrada, ele esbarra em limitações críticas no dia a dia das squads:
-
-| Dimensão | Solução em API Gateway / Service Mesh | Solução Mock Proxy (Standalone Wrapper) |
-| :--- | :--- | :--- |
-| **Escopo de Interceptação** | **Apenas Ingress** (requisições de entrada). Não intercepta chamadas de saída (Egress) para APIs de terceiros. | **Ingress + Egress**: intercepta tanto a entrada quanto chamadas de saída HTTP/HTTPS para gateways externos. |
-| **Autonomia da Squad** | Depende de times de Cloud/Infra para aprovar plugins, pipelines de Gateway ou Service Mesh. | **Autonomia total**: a squad roda no container ou terminal local sem pedir permissão de infra. |
-| **Desenvolvimento Local** | Difícil de reproduzir fielmente no `localhost` de cada desenvolvedor. | Roda idêntico no terminal local (`mock-proxy wrap`) e no container Docker. |
-| **Custo e Complexidade** | Overhead de manter gateways corporativos em múltiplos ambientes de dev/staging. | **Zero infra extra**: binário leve em Go, zero banco de dados, configuração via arquivo ou AWS SSM. |
-
-> **Conclusão:** O Mock Proxy standalone atua como um acelerador tático para squads simularem dependências externas e testes orientados a cenários ponta a ponta (Ingress + Egress). Em longo prazo, para cenários puramente de entrada (Ingress), a evolução natural é plugar o gerenciamento de mocks do Mock Studio diretamente em plugins de API Gateway corporativos.
+- [Key Features](#key-features)
+- [Architecture](#architecture)
+- [Quick Start](#quick-start)
+- [Scenario-Driven Mocking (`X-Scenario-Id`)](#scenario-driven-mocking-x-scenario-id)
+- [Mock Rule Specification](#mock-rule-specification)
+- [Deployment & Environments](#deployment--environments)
+- [Configuration Reference](#configuration-reference)
+- [Development & Testing](#development--testing)
+- [License](#license)
 
 ---
 
-## 🏗️ Como Funciona a Arquitetura
+## Key Features
 
-O proxy roda encapsulando a sua aplicação no mesmo processo ou container através do **Port-Shift Ingress Wrapper**:
+- **Zero-SDK Integration:** Works with Node.js, Java/Kotlin, Python, Go, C#, and PHP without adding libraries or changing application code.
+- **Zero Database Overhead:** Stores rules in an atomic in-memory cache—no MongoDB, Redis, or DynamoDB required.
+- **Full Ingress + Egress Coverage:** Wraps your process via Port-Shift Ingress (`:8080` / `:443`) and automatically injects `HTTP_PROXY`, TLS CA trust, and JVM proxy flags for outbound calls (`:8085`).
+- **Scenario-Driven Testing:** Run concurrent happy-path, business-error, and timeout flows against the same endpoint using the `X-Scenario-Id` header.
+- **Flexible Mock Sources:** Load definitions from local JSON/YAML files, auto-synced AWS SSM Parameter Store, or a central Studio Control Plane.
+- **Zero-Overhead Production Bypass:** Set `MOCK_ENABLED=false` to skip the proxy completely and exec your application directly on its public port.
+
+---
+
+## Architecture
+
+Mock Proxy encapsulates your application inside the same process or container using a **Port-Shift Ingress Wrapper**:
 
 ![Mock Proxy Architecture](docs/architecture-diagram.png)
 
-1. **Ingress Proxy (`:8080` / `:443`):** Recebe as requisições públicas de entrada. Se a rota de entrada for mockada, responde direto; se não, encaminha para a porta interna `:8081`.
-2. **Aplicação (:8081):** Seu código roda sem nenhuma alteração, recebendo automaticamente a variável `HTTP_PROXY=http://127.0.0.1:8085`.
-3. **Egress Proxy (:8085):** Intercepta todas as chamadas HTTP/HTTPS que a sua aplicação faz para APIs externas ou dependências internas.
+1. **Ingress Proxy (`:8080` HTTP / `:443` HTTPS):** Listens on the service's public port. If an inbound route matches a mock, it responds immediately; otherwise, it forwards traffic to the internal application port (`:8081`).
+2. **Application (`:8081`):** Runs unmodified while automatically receiving `PORT=8081`, `SERVER_PORT=8081`, `HTTP_PROXY`/`HTTPS_PROXY=http://127.0.0.1:8085`, CA certificate trust (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`), and JVM proxy flags (`JAVA_TOOL_OPTIONS`).
+3. **Egress Forward Proxy (`:8085`):** Intercepts outbound HTTP/HTTPS calls to external APIs or internal microservices.
+
+### Outbound Integration Interception
+
+![Outbound Integration Mock Flow](docs/internal-integrations-mock.png)
+
+- **Scenario Match (`X-Scenario-Id`):** When a request carries a scenario header, Egress serves the mock bound to that scenario.
+- **Default Match (No Header):** Requests without `X-Scenario-Id` match rules where `scenarioId` is `""` or `"*"`.
+- **Host Allowlist (`allowedHosts`):** Restricts outbound interception to explicitly allowed hosts or wildcards (e.g., `*.payments.com,api.bureau.com`); all other outbound traffic passes straight through to real endpoints.
+- **Automatic Pass-Through:** If no active rule matches, the request is forwarded transparently to the real upstream service.
+
+<details>
+<summary><strong>Architectural Trade-off: Sidecar Wrapper vs. Centralized API Gateway</strong></summary>
+
+In a mature enterprise platform, edge/inbound mocking is cleanly handled at an **API Gateway** or **Service Mesh** (Kong, Traefik, AWS API Gateway, Envoy/Istio). However, gateway-only mocking hits practical day-to-day constraints for engineering squads:
+
+| Dimension | Centralized API Gateway / Mesh | Mock Proxy (Standalone Wrapper) |
+| :--- | :--- | :--- |
+| **Interception Scope** | **Ingress only.** Cannot intercept outbound (Egress) calls to third-party APIs. | **Ingress + Egress.** Intercepts both inbound requests and outbound HTTP/HTTPS calls. |
+| **Team Autonomy** | Requires Cloud/Infra approval for plugins, gateway pipelines, or mesh policies. | **Full autonomy.** Runs locally or inside the service container with no extra infra. |
+| **Local Parity** | Hard to replicate faithfully on `localhost`. | Identical behavior locally (`mock-proxy wrap`) and in Docker/Kubernetes. |
+| **Operational Cost** | Extra gateway maintenance across dev/staging environments. | Single lightweight Go binary, zero database, file or AWS SSM config. |
+
+> **Summary:** Mock Proxy acts as a tactical accelerator for end-to-end Ingress + Egress simulation. For purely inbound enterprise mocking at scale, it can coexist with or evolve toward API Gateway plugins.
+
+</details>
 
 ---
 
-## 🔄 Fluxo de Interceptação de Integrações
+## Quick Start
 
-Quando a sua aplicação chama uma API externa (ex.: Gateway de Pagamento, Antifraude, Consulta de CEP), o Egress intercepta a saída e resolve o mock:
+### 1. Install or Build
 
-![Fluxo de Interceptação de Integrações](docs/internal-integrations-mock.png)
+**Pre-built binary (Linux / macOS — amd64 & arm64):**
 
-* **Com Cenário (`X-Scenario-Id`):** Se a requisição trouxer o header de cenário (ex.: `cenario_compra`), o Egress entrega o mock específico cadastrado para aquele cenário.
-* **Sem Cenário (Mock de Integração Direta):** Requisições sem header de cenário são mockadas automaticamente quando a rota coincide e o mock não exige cenário específico (ou define `scenarioId: "*"` / `""`).
-* **Filtro de Segurança (`allowedHosts`):** É possível configurar `allowedHosts` (via YAML, `--allowed-hosts` ou `MOCK_ALLOWED_HOSTS`). Quando configurado, **somente os hosts autorizados são interceptados para mock**; qualquer outra chamada de saída passa direto para o endpoint real.
-* **Sem Mock Cadastrado:** Se a rota chamada não tiver mock correspondente, a requisição segue normalmente para a API real externa.
-
----
-
-## 🎭 Como Funcionam os Cenários (`X-Scenario-Id`)
-
-O conceito central de **Scenario-Driven Mocking** permite que a squad teste múltiplos fluxos (sucesso, saldo insuficiente, timeout, erro 500) **para a mesma rota**, sem alterar código nem banco de dados.
-
-### 1. Como Funciona a Propagação
-
-1. O cliente (Postman, teste automatizado, front-end ou outro microsserviço) envia o header HTTP:
-   ```http
-   X-Scenario-Id: saldo_insuficiente
-   ```
-2. O **Ingress Proxy** recebe a requisição, armazena o cenário e injeta o header no upstream.
-3. Se a aplicação fizer chamadas externas (Egress), o proxy associa as requisições ao cenário ativo e entrega a resposta cadastrada correspondente.
-
-```
-Postman / Testes
-     │
-     │  Header: X-Scenario-Id: saldo_insuficiente
-     ▼
-┌──────────────────────────────────────────────┐
-│  Ingress Proxy (:8080)                       │
-└──────────────────────┬───────────────────────┘
-                       │
-                       ▼
-┌──────────────────────────────────────────────┐
-│  Sua Aplicação (:8081)                       │
-│  (Chama POST https://api.pagamentos.com/pay) │
-└──────────────────────┬───────────────────────┘
-                       │
-                       ▼
-┌──────────────────────────────────────────────┐
-│  Egress Proxy (:8085)                        │
-│  Entrega mock do cenário saldo_insuficiente  │
-└──────────────────────────────────────────────┘
+```bash
+curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio-standalone/main/install.sh | sh
 ```
 
----
+**Or build from source (requires Go 1.24+):**
 
-### 2. Exemplo Prático: Múltiplos Cenários para o Mesmo Endpoint
-
-Veja como cadastrar cenários diferentes para o mesmo endpoint (`POST /v1/pagamentos`):
-
-```json
-[
-  {
-    "id": "mock-pagamento-sucesso",
-    "name": "Pagamento Aprovado",
-    "scenarioId": "pagamento_aprovado",
-    "method": "POST",
-    "endpoint": "/v1/pagamentos",
-    "targetHost": "api.pagamentos.com",
-    "status": "ACTIVE",
-    "response": {
-      "status": 200,
-      "headers": { "Content-Type": "application/json" },
-      "body": "{\"status\":\"SUCESSO\",\"codigoAutorizacao\":\"AUTH_9876\"}"
-    }
-  },
-  {
-    "id": "mock-pagamento-saldo-insuficiente",
-    "name": "Pagamento Recusado por Saldo",
-    "scenarioId": "saldo_insuficiente",
-    "method": "POST",
-    "endpoint": "/v1/pagamentos",
-    "targetHost": "api.pagamentos.com",
-    "status": "ACTIVE",
-    "response": {
-      "status": 422,
-      "headers": { "Content-Type": "application/json" },
-      "body": "{\"codigo\":\"SALDO_INSUFICIENTE\",\"mensagem\":\"Saldo indisponível na conta de origem\"}"
-    }
-  },
-  {
-    "id": "mock-pagamento-timeout",
-    "name": "Gateway Indisponível / Erro 504",
-    "scenarioId": "gateway_timeout",
-    "method": "POST",
-    "endpoint": "/v1/pagamentos",
-    "targetHost": "api.pagamentos.com",
-    "status": "ACTIVE",
-    "response": {
-      "status": 504,
-      "headers": { "Content-Type": "application/json" },
-      "body": "{\"error\":\"Gateway Timeout ao processar adquirente\"}",
-      "delayMs": 2000
-    }
-  },
-  {
-    "id": "mock-pagamento-default",
-    "name": "Pagamento Mock Padrão (Sem Header de Cenário)",
-    "scenarioId": "",
-    "method": "POST",
-    "endpoint": "/v1/pagamentos",
-    "targetHost": "api.pagamentos.com",
-    "status": "ACTIVE",
-    "response": {
-      "status": 200,
-      "headers": { "Content-Type": "application/json" },
-      "body": "{\"status\":\"SUCESSO\",\"modo\":\"MOCK_PADRAO_OFFLINE\"}"
-    }
-  }
-]
+```bash
+cd proxy
+go build -o bin/mock-proxy ./cmd/mock-proxy
 ```
 
-### 3. Como Disparar Cada Cenário no Postman / Curl
+### 2. Wrap Your Application
 
-* **Testar fluxo feliz:**
-  ```bash
-  curl -X POST http://localhost:8080/checkout \
-    -H "X-Scenario-Id: pagamento_aprovado" \
-    -H "Content-Type: application/json" \
-    -d '{"valor": 150.00}'
-  ```
-
-* **Testar erro de negócio (Saldo Insuficiente):**
-  ```bash
-  curl -X POST http://localhost:8080/checkout \
-    -H "X-Scenario-Id: saldo_insuficiente" \
-    -H "Content-Type: application/json" \
-    -d '{"valor": 150.00}'
-  ```
-
-* **Testar resiliência / retry da aplicação (Gateway Timeout com delay de 2s):**
-  ```bash
-  curl -X POST http://localhost:8080/checkout \
-    -H "X-Scenario-Id: gateway_timeout" \
-    -H "Content-Type: application/json" \
-    -d '{"valor": 150.00}'
-  ```
-
-* **Executar sem header:**
-  ```bash
-  curl -X POST http://localhost:8080/checkout \
-    -H "Content-Type: application/json" \
-    -d '{"valor": 150.00}'
-  # Responde o mock padrão ("scenarioId": "")
-  ```
-
----
-
-## 📦 Como Usar na Squad
-
-### 1. No Desenvolvimento Local (Arquivo `mocks.json`)
-
-Crie o arquivo de mocks na raiz do seu projeto:
-
-```json
-[
-  {
-    "id": "mock-pagamento-autorizado",
-    "name": "Autorização de Pagamento",
-    "scenarioId": "padrao",
-    "method": "POST",
-    "endpoint": "/pagamentos/autorizar",
-    "status": "ACTIVE",
-    "response": {
-      "status": 201,
-      "headers": {
-        "Content-Type": "application/json"
-      },
-      "body": "{\"status\":\"APROVADO\",\"transacaoId\":\"tx_999\"}",
-      "delayMs": 10
-    }
-  }
-]
-```
-
-Suba sua aplicação envelopada pelo proxy no terminal:
+Create a `mocks.json` file (see the [Scenario example](#multi-scenario-mocksjson) below) and launch your application through `mock-proxy wrap`:
 
 ```bash
 # Node.js
@@ -249,173 +102,126 @@ mock-proxy wrap -f mocks.json -- java -jar target/app.jar
 mock-proxy wrap -f mocks.json -- uvicorn main:app --port 8081
 
 # Go
-mock-proxy wrap -f mocks.json -- ./bin/meu-servico
+mock-proxy wrap -f mocks.json -- ./bin/my-service
 ```
 
 ---
 
-### 2. No Dockerfile
+## Scenario-Driven Mocking (`X-Scenario-Id`)
 
-Existem duas abordagens recomendadas para incluir o Mock Proxy no container da aplicação:
+Scenario-driven mocking lets teams test multiple outcomes (approval, business rejection, latency/timeout) **against the same endpoint** without code changes or test-data resets.
 
-#### Opção A: Multi-Stage Build (Recomendado para builds Docker locais ou CI com controle)
-```dockerfile
-# 1. Copia o binário estático do Mock Proxy da imagem oficial ou do builder
-COPY --from=ghcr.io/adilsoncruz/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
-COPY mock-proxy.yml ./
+1. A client (automated test, frontend, `curl`, or upstream service) sends `X-Scenario-Id: <scenario_name>`.
+2. **Ingress** captures the scenario context and forwards the request to your application.
+3. When your application makes outbound calls through **Egress**, the proxy resolves and returns the mock matching that active scenario.
 
-EXPOSE 8080
-ENTRYPOINT ["mock-proxy", "wrap", "--"]
-CMD ["node", "server.js"] # ou ["java", "-jar", "app.jar"], ["uvicorn", "main:app"], etc.
-```
+### Multi-Scenario `mocks.json`
 
-#### Opção B: Instalação via Script com Trava de Branch (Segurança para CI Corporativo)
-Quando os desenvolvedores **não controlam a linha de comando do `docker build` no CI corporativo**, a instalação é feita através do script oficial (`install.sh`).
-
-O script detecta automaticamente a **arquitetura (x86_64 / ARM64)** e a **branch do Git**:
-* Se for branch de **Produção, Release ou Hotfix** (`main`, `master`, `release/*`, `hotfix/*`): o instalador **apaga o `mocks.json` / `mocks.yaml`**, não baixa o binário e sai imediatamente com código 0. A imagem de release vai para produção 100% pura.
-* Se for branch de **Homologação ou Feature** (`develop`, `feature/*`): o instalador baixa o binário oficial compatível com a arquitetura e mantém as regras de mock.
-
-```dockerfile
-FROM node:20-alpine # ou openjdk:17, python:3.11, golang:1.23
-
-WORKDIR /app
-COPY package*.json ./
-RUN npm install --production
-COPY . .
-
-# Instalador oficial (One-liner seguro com trava de branch de produção)
-RUN curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio/feat/standalone-aws-mock-proxy/install.sh | sh
-
-EXPOSE 8080
-ENTRYPOINT ["/bin/sh", "-c", "if [ -f /usr/local/bin/mock-proxy ]; then exec mock-proxy wrap -f mocks.json -- node server.js; else exec node server.js; fi"]
-```
-
----
-
-### 3. Em Homologação / Staging (AWS SSM Parameter Store)
-
-Em ambientes compartilhados, a squad pode alterar os mocks **sem precisar de novo commit, build ou deploy de imagem**:
-
-1. Configure as variáveis no Deployment/Task:
-   ```yaml
-   env:
-     - name: SSM_SERVICE
-       value: "pagamentos"
-     - name: AWS_REGION
-       value: "us-east-1"
-   ```
-2. O proxy busca e sincroniza periodicamente os mocks em: `/apps/pagamentos/mocks`.
-3. Para atualizar os mocks, basta atualizar o parâmetro via AWS CLI:
-   ```bash
-   aws ssm put-parameter \
-     --name "/apps/pagamentos/mocks" \
-     --type "String" \
-     --value file://mocks.json \
-     --overwrite
-   ```
-   * O proxy atualiza o cache em memória automaticamente em até 30 segundos.
-
-#### 💡 Testando SSM Localmente com LocalStack
-Para testar o fluxo de sincronização do AWS SSM em ambiente local sem custos ou credenciais AWS reais:
-
-1. Inicie o container do LocalStack com serviço SSM:
-   ```bash
-   docker run -d --name localstack -p 4566:4566 -e SERVICES=ssm localstack/localstack
-   ```
-2. Crie o parâmetro de mock no LocalStack:
-   ```bash
-   aws --endpoint-url=http://localhost:4566 ssm put-parameter \
-     --name "/apps/pagamentos/mocks" \
-     --type "String" \
-     --value file://mocks.json \
-     --region us-east-1
-   ```
-3. Execute o `mock-proxy` apontando para o endpoint local:
-   ```bash
-   export AWS_ENDPOINT_URL=http://localhost:4566
-   export AWS_REGION=us-east-1
-   export AWS_ACCESS_KEY_ID=test
-   export AWS_SECRET_ACCESS_KEY=test
-   mock-proxy wrap --ssm-service pagamentos -- npm run dev
-   ```
-
----
-
-### 4. Em Produção (Bypass Automático)
-
-Para desligar o proxy ao promover a imagem para produção:
-```yaml
-env:
-  - name: MOCK_ENABLED
-    value: "false"
-```
-* O proxy **não sobe** e a aplicação executa diretamente na porta pública (`:8080`). Zero consumo extra de CPU/memória.
-
----
-
-## ⚙️ Variáveis de Ambiente e Flags
-
-O comando `mock-proxy wrap` suporta tanto flags de linha de comando quanto variáveis de ambiente e arquivo de configuração YAML (`mock-proxy.yml`):
-
-| Variável | Flag CLI (`wrap`) | Padrão | Descrição |
-| :--- | :--- | :--- | :--- |
-| `MOCK_ENABLED` | - | `true` | Ativa ou desativa o mock proxy (em `false`, modo bypass direto sem inicializar o proxy) |
-| `PORT` | `-port` | `8080` | Porta pública HTTP do Ingress chamada pelos clientes |
-| `TLS_PORT` | `-tls-port` | `443` | Porta pública HTTPS/TLS com certificado gerado automaticamente |
-| `APP_PORT` | `-app-port` | `8081` | Porta interna onde a aplicação real escuta |
-| `EGRESS_PORT` | `-egress-port` | `8085` | Porta local do Forward Proxy (`HTTP_PROXY`) para chamadas de saída |
-| `MOCKS_FILE` | `-f` / `-mocks-file` | `""` | Caminho para arquivo local JSON ou YAML com as regras de mock |
-| `MOCK_ALLOWED_HOSTS` | `-allowed-hosts` | `""` | Lista separada por vírgulas de hosts/wildcards autorizados para mock de saída (ex: `*.pagamentos.com,api.serasa.com`) |
-| `MOCK_CONFIG` | `-config` | auto (`mock-proxy.yml`) | Caminho opcional para arquivo de configuração YAML |
-| `STUDIO_URL` | `-studio-url` | `""` | URL do Studio Control Plane central (vazio se operando em modo standalone) |
-| `STUDIO_PROJECT_ID`| `-project-id` | `proj_demo` | ID do projeto no Studio Control Plane |
-| `SSM_SERVICE` | `-ssm-service` | `""` | Nome do serviço para buscar mocks no AWS SSM Parameter Store |
-| `SSM_PREFIX` | `-ssm-prefix` | `/apps` | Prefixo no SSM (`<prefix>/<service>/mocks`) |
-| `AWS_REGION` | `-ssm-region` | `us-east-1` | Região AWS para consulta no SSM |
-| `AWS_ENDPOINT_URL` | - | `""` | Endpoint customizado da AWS (usado para testes com LocalStack/Moto) |
-
----
-
-## 🧪 Estrutura de um Mock
-
-Cada mock aceita propriedades básicas (método, rota e host) e regras condicionais avançadas via `matchingGroups`:
-
-### 1. Mock Básico (Por Rota e Método)
 ```json
-{
-  "id": "mock-simples-01",
-  "name": "Consulta CEP Básica",
-  "scenarioId": "padrao",
-  "method": "GET",
-  "endpoint": "/v1/cep/01001000",
-  "targetHost": "cep.interno",
-  "status": "ACTIVE",
-  "priority": 1,
-  "response": {
-    "status": 200,
-    "headers": {
-      "Content-Type": "application/json"
-    },
-    "body": "{\"bairro\": \"Sé\", \"cidade\": \"São Paulo\"}",
-    "delayMs": 50
+[
+  {
+    "id": "mock-payment-approved",
+    "name": "Approved Payment",
+    "scenarioId": "payment_approved",
+    "method": "POST",
+    "endpoint": "/v1/payments",
+    "targetHost": "api.payments.example.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 200,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"status\":\"APPROVED\",\"authorizationCode\":\"AUTH_9876\"}"
+    }
+  },
+  {
+    "id": "mock-payment-insufficient-funds",
+    "name": "Declined — Insufficient Funds",
+    "scenarioId": "insufficient_funds",
+    "method": "POST",
+    "endpoint": "/v1/payments",
+    "targetHost": "api.payments.example.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 422,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"code\":\"INSUFFICIENT_FUNDS\",\"message\":\"Insufficient balance in source account\"}"
+    }
+  },
+  {
+    "id": "mock-payment-timeout",
+    "name": "Acquirer Gateway Timeout (504)",
+    "scenarioId": "gateway_timeout",
+    "method": "POST",
+    "endpoint": "/v1/payments",
+    "targetHost": "api.payments.example.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 504,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"error\":\"Gateway timeout while contacting acquirer\"}",
+      "delayMs": 2000
+    }
+  },
+  {
+    "id": "mock-payment-default",
+    "name": "Default Payment Fallback (No Scenario Header)",
+    "scenarioId": "",
+    "method": "POST",
+    "endpoint": "/v1/payments",
+    "targetHost": "api.payments.example.com",
+    "status": "ACTIVE",
+    "response": {
+      "status": 200,
+      "headers": { "Content-Type": "application/json" },
+      "body": "{\"status\":\"APPROVED\",\"mode\":\"DEFAULT_OFFLINE_MOCK\"}"
+    }
   }
-}
+]
+```
+
+### Triggering Scenarios
+
+```bash
+# Happy path
+curl -X POST http://localhost:8080/checkout \
+  -H "X-Scenario-Id: payment_approved" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 150.00}'
+
+# Business error (422)
+curl -X POST http://localhost:8080/checkout \
+  -H "X-Scenario-Id: insufficient_funds" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 150.00}'
+
+# Resilience / retry test (504 with 2s simulated latency)
+curl -X POST http://localhost:8080/checkout \
+  -H "X-Scenario-Id: gateway_timeout" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 150.00}'
+
+# No scenario header -> serves default rule ("scenarioId": "")
+curl -X POST http://localhost:8080/checkout \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 150.00}'
 ```
 
 ---
 
-### 2. Mock Condicional Avançado (`matchingGroups`)
+## Mock Rule Specification
 
-Permite avaliar campos do **Body (JSONPath)**, **Headers** ou **Query Params** antes de decidir responder o mock:
+In addition to matching by `scenarioId`, `method`, `endpoint`, and `targetHost`, rules support `priority` ordering and advanced conditional evaluation via `matchingGroups`.
+
+### Conditional Matching Example (`matchingGroups`)
 
 ```json
 {
-  "id": "mock-pagamento-alto-valor",
-  "name": "Pagamento Alto Valor via PIX",
-  "scenarioId": "cenario_pagamento",
+  "id": "mock-high-value-pix",
+  "name": "High-Value Instant Transfer Review",
+  "scenarioId": "payment_flow",
   "method": "POST",
-  "endpoint": "/pagamentos/autorizar",
+  "endpoint": "/v1/payments",
+  "targetHost": "api.payments.example.com",
   "status": "ACTIVE",
   "priority": 10,
   "matchingGroups": [
@@ -424,14 +230,14 @@ Permite avaliar campos do **Body (JSONPath)**, **Headers** ou **Query Params** a
       "conditions": [
         {
           "source": "BODY",
-          "field": "valor",
+          "field": "amount",
           "operator": "GREATER_THAN",
           "expectedValue": "1000",
           "required": true
         },
         {
           "source": "BODY",
-          "field": "formaPagamento",
+          "field": "paymentMethod",
           "operator": "EQUALS",
           "expectedValue": "PIX",
           "required": true
@@ -442,45 +248,204 @@ Permite avaliar campos do **Body (JSONPath)**, **Headers** ou **Query Params** a
   "response": {
     "status": 201,
     "headers": { "Content-Type": "application/json" },
-    "body": "{\"status\":\"APROVADO_ANALISE_MANUAL\",\"limitePix\":true}",
+    "body": "{\"status\":\"MANUAL_REVIEW\",\"highValueFlag\":true}",
     "delayMs": 20
   }
 }
 ```
 
----
+### Supported Operators & Sources
 
-### 3. Operadores Condicionais Suportados
-
-| Operador | O que faz | Exemplo |
+| Operator | Behavior | Example |
 | :--- | :--- | :--- |
-| `EQUALS` | Igualdade de valor (case-insensitive) | `formaPagamento == "PIX"` |
-| `NOT_EQUALS` | Diferente de | `tipoCliente != "PF"` |
-| `CONTAINS` | Contém substring | `email` contém `@empresa.com` |
-| `REGEX` | Expressão Regular | `cpf` casa com `^\d{11}$` |
-| `GREATER_THAN` | Maior que (comparação numérica) | `valor > 1000` |
-| `LESS_THAN` | Menor que (comparação numérica) | `parcelas < 12` |
-| `EXISTS` | Presença do campo na requisição | Header `X-Idempotency-Key` existe |
+| `EQUALS` | Case-insensitive equality (default) | `paymentMethod == "PIX"` |
+| `NOT_EQUALS` | Case-insensitive inequality | `customerType != "INDIVIDUAL"` |
+| `CONTAINS` | Case-insensitive substring match | `email` contains `@company.com` |
+| `REGEX` | Regular expression match | `taxId` matches `^\d{11}$` |
+| `GREATER_THAN` | Numeric greater-than comparison | `amount > 1000` |
+| `LESS_THAN` | Numeric less-than comparison | `installments < 12` |
+| `EXISTS` | Checks whether the field is present | Header `X-Idempotency-Key` exists |
 
-* **Origens (`source`):**
-  * `BODY` ou `BODY_JSONPATH`: campos no JSON da requisição (inclusive aninhados como `cliente.endereco.cep`).
-  * `HEADER`: cabeçalhos HTTP da chamada.
-  * `QUERY_PARAM` ou `QUERY`: parâmetros da URL (`?tipo=premium&ativo=true`).
+**Supported `source` values:**
+- `BODY` / `BODY_JSONPATH` — JSON body fields, including dot-notation nested paths (e.g., `customer.address.zipCode`).
+- `HEADER` — HTTP request headers.
+- `QUERY_PARAM` / `QUERY` — URL query string parameters (e.g., `?tier=premium&active=true`).
+- `METHOD` — HTTP method (`GET`, `POST`, etc.).
+- `ENDPOINT` / `PATH` — Request path.
 
 ---
 
-## 🛠️ Build do Binário
+## Deployment & Environments
 
-Para compilar e testar o binário a partir do código-fonte:
+### 1. Docker — Multi-Stage Build (Recommended)
+
+Copy the static binary from the official container image into your application image:
+
+```dockerfile
+FROM node:20-alpine
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+
+COPY --from=ghcr.io/adilsoncruz/mock-proxy:latest /app/mock-proxy /usr/local/bin/mock-proxy
+COPY mock-proxy.yml ./
+
+EXPOSE 8080
+ENTRYPOINT ["mock-proxy", "wrap", "--"]
+CMD ["node", "server.js"]
+```
+
+### 2. Docker — Branch-Gated Installer (Corporate CI)
+
+When developers cannot customize `docker build` arguments in a shared CI pipeline, use `install.sh`. It auto-detects OS/architecture (`linux`/`darwin`, `amd64`/`arm64`) and checks the active Git branch (`GIT_BRANCH`, `GITHUB_REF_NAME`, `CI_COMMIT_REF_NAME`, or local `.git`):
+
+- **Production/Release branches (`main`, `master`, `release/*`, `hotfix/*`):** Deletes local `mocks.json` / `mocks.yaml`, skips binary installation, and exits `0` so production images remain completely clean.
+- **Development/Feature branches (`develop`, `feature/*`):** Downloads the matching `mock-proxy` binary and keeps mock files intact.
+
+```dockerfile
+FROM node:20-alpine
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+
+RUN curl -fsSL https://raw.githubusercontent.com/adilsoncruz/api-mock-studio-standalone/main/install.sh | sh
+
+EXPOSE 8080
+ENTRYPOINT ["/bin/sh", "-c", "if [ -f /usr/local/bin/mock-proxy ]; then exec mock-proxy wrap -f mocks.json -- node server.js; else exec node server.js; fi"]
+```
+
+### 3. Staging / Shared Environments (AWS SSM Parameter Store)
+
+Update mocks dynamically across shared environments **without new commits, image builds, or redeploys**:
+
+1. Set the SSM environment variables on your Deployment or ECS Task:
+   ```yaml
+   env:
+     - name: SSM_SERVICE
+       value: "payments"
+     - name: AWS_REGION
+       value: "us-east-1"
+   ```
+2. Mock Proxy polls `/apps/payments/mocks` and hot-reloads its in-memory cache automatically (within 30 seconds).
+3. Update mock rules anytime via AWS CLI:
+   ```bash
+   aws ssm put-parameter \
+     --name "/apps/payments/mocks" \
+     --type "String" \
+     --value file://mocks.json \
+     --overwrite
+   ```
+
+<details>
+<summary><strong>Testing AWS SSM Locally with LocalStack</strong></summary>
+
+1. Start LocalStack with SSM enabled:
+   ```bash
+   docker run -d --name localstack -p 4566:4566 -e SERVICES=ssm localstack/localstack
+   ```
+2. Push your mock file to LocalStack:
+   ```bash
+   aws --endpoint-url=http://localhost:4566 ssm put-parameter \
+     --name "/apps/payments/mocks" \
+     --type "String" \
+     --value file://mocks.json \
+     --region us-east-1
+   ```
+3. Run `mock-proxy` against LocalStack:
+   ```bash
+   export AWS_ENDPOINT_URL=http://localhost:4566
+   export AWS_REGION=us-east-1
+   export AWS_ACCESS_KEY_ID=test
+   export AWS_SECRET_ACCESS_KEY=test
+   mock-proxy wrap --ssm-service payments -- npm run dev
+   ```
+
+</details>
+
+### 4. Production Bypass
+
+Disable the proxy when promoting the same container image to production:
+
+```yaml
+env:
+  - name: MOCK_ENABLED
+    value: "false"
+```
+
+When disabled, `mock-proxy wrap` does not start Ingress or Egress listeners and executes your application directly on its original port with zero CPU/memory overhead.
+
+---
+
+## Configuration Reference
+
+`mock-proxy wrap` resolves settings in order of precedence: **CLI flags > Environment variables > YAML config file (`mock-proxy.yml`) > Defaults**.
+
+### CLI Flags & Environment Variables
+
+| CLI Flag (`wrap`) | Environment Variable(s) | Default | Description |
+| :--- | :--- | :--- | :--- |
+| — | `MOCK_ENABLED`, `MOCK_PROXY_ENABLED` | `true` | Set to `false` to bypass the proxy and exec the app directly |
+| `-port` | — | `8080` | Public HTTP Ingress port |
+| `-tls-port` | `TLS_PORT` | `443` | Public HTTPS/TLS Ingress port (auto-generated certificate) |
+| `-app-port` | — | `8081` | Internal port where the wrapped application listens |
+| `-egress-port` | — | `8085` | Local Egress Forward Proxy port (`HTTP_PROXY`) |
+| `-f`, `-mocks-file` | `MOCKS_FILE`, `MOCK_PROXY_FILE` | `""` | Path to local JSON or YAML mock definitions file |
+| `-allowed-hosts` | `MOCK_ALLOWED_HOSTS` | `""` | Comma-separated outbound host allowlist/wildcards (e.g., `*.payments.com,api.bureau.com`) |
+| `-config` | — | auto (`mock-proxy.yml`) | Path to YAML configuration file |
+| `-ssm-service` | `SSM_SERVICE`, `MOCK_PROXY_SSM_SERVICE` | `""` | Service name in AWS SSM Parameter Store |
+| `-ssm-prefix` | `SSM_PREFIX` | `/apps` | SSM parameter prefix (`<prefix>/<service>/mocks`) |
+| `-ssm-region` | `AWS_REGION` | `us-east-1` | AWS region for SSM queries |
+| — | `AWS_ENDPOINT_URL` | `""` | Custom AWS endpoint URL (e.g., LocalStack) |
+| `-studio-url` | `STUDIO_URL` | `""` | Central Studio Control Plane URL (empty in standalone mode) |
+| `-project-id` | `STUDIO_PROJECT_ID` | `proj_demo` | Project ID when connected to Studio Control Plane |
+| — | `PROXY_TLS_INSECURE_SKIP_VERIFY` | `false` | Set to `true` to skip upstream TLS verification during forwarding |
+
+> **Note:** `mock-proxy wrap` automatically injects `PORT`, `SERVER_PORT`, `HTTP_PROXY`, `HTTPS_PROXY`, CA certificate env vars, and `JAVA_TOOL_OPTIONS` into the child process.
+
+### YAML Configuration (`mock-proxy.yml`)
+
+```yaml
+mock:
+  enabled: true                 # Set to false in production for native bypass
+  mocksFile: "mocks.json"       # Or configure ssm.service / studioUrl
+  allowedHosts:
+    - "*.payments.example.com"
+  scenarioHeader: "X-Scenario-Id"
+  ingress:
+    publicPort: "8080"
+    appPort: "8081"
+  egress:
+    port: "8085"
+```
+
+---
+
+## Development & Testing
 
 ```bash
-# Compilar binário standalone
 cd proxy
+
+# Build binary
 go build -o bin/mock-proxy ./cmd/mock-proxy
 
-# Executar suíte de testes unitários e de integração/concorrência
+# Run unit, integration, and concurrency test suites
 go test -v ./...
 
-# Testar execução local do wrapper
-./bin/mock-proxy wrap -f examples/mocks.json -- node -e "console.log('App executando sob Mock Proxy!')"
+# Smoke-test the wrapper locally
+./bin/mock-proxy wrap -f examples/mocks.json -- node -e "console.log('App running under Mock Proxy!')"
+
+# Or run in standalone daemon mode
+./bin/mock-proxy -config configs/config.yaml
 ```
+
+For multi-service and multi-hop demos, see [`examples/`](examples/). For deep architectural details, see [`mock-proxy-technical-spec.md`](mock-proxy-technical-spec.md).
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
